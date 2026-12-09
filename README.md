@@ -516,54 +516,47 @@ Because JSSR components are Java Records, they are **immutable and stateless**. 
 
 ---
 
-## Importing from JitPack
+## Installing from Maven Central
 
-JSSR can be referenced from JitPack (`com.github.lemadane:JSSR`) for both Gradle and Maven projects.
+Use `io.github.lemadane:jssr:1.3.0` with Java 17 or newer.
 
 ### Gradle (Groovy)
-
-Add the JitPack repository to `build.gradle`:
 
 ```groovy
 repositories {
     mavenCentral()
-    maven { url 'https://jitpack.io' }
 }
 
 dependencies {
-    implementation 'com.github.lemadane:JSSR:v1.1.2'
+    implementation 'io.github.lemadane:jssr:1.3.0'
 }
 ```
 
 ### Maven
 
-Add the JitPack repository and dependency to `pom.xml`:
-
 ```xml
-<repositories>
-    <repository>
-        <id>jitpack.io</id>
-        <url>https://jitpack.io</url>
-    </repository>
-</repositories>
-
-<dependencies>
-    <dependency>
-        <groupId>com.github.lemadane</groupId>
-        <artifactId>JSSR</artifactId>
-        <version>v1.1.2</version>
-    </dependency>
-</dependencies>
+<dependency>
+    <groupId>io.github.lemadane</groupId>
+    <artifactId>jssr</artifactId>
+    <version>1.3.0</version>
+</dependency>
 ```
 
-### Publishing Releases on GitHub
+### Publishing Releases
 
-To publish an official version tag (e.g. `v1.1.2`) on GitHub:
+Local publishing uses `mavenCentralUsername` and `mavenCentralPassword` from
+`~/.gradle/gradle.properties`, with the signing key configured through
+`signing.gnupg.keyName` and available to the GPG agent:
 
 ```bash
-git tag -a v1.1.2 -m "Release v1.1.2"
-git push origin v1.1.2
+./gradlew test
+./gradlew -PcentralRelease publishAndReleaseToMavenCentral -Pversion=1.3.0
 ```
+
+The GitHub tag workflow also publishes releases. Configure repository secrets
+`MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `MAVEN_SIGNING_KEY`, and
+`MAVEN_SIGNING_PASSWORD` before pushing a new `v*` tag. Central release versions
+are immutable; do not publish the same version both locally and through CI.
 
 ---
 

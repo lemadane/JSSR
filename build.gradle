@@ -1,11 +1,11 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'signing'
+    id 'com.vanniktech.maven.publish.base' version '0.37.0'
     id 'me.champeau.jmh' version '0.7.2'
 }
 
-group = 'com.github.lemadane'
+group = 'io.github.lemadane'
 version = (project.hasProperty('version') && !'unspecified'.equals(project.property('version'))) ? project.property('version') : '1.3.0'
 
 ext {
@@ -85,26 +85,19 @@ publishing {
             }
         }
     }
-    repositories {
-        maven {
-            name = "MavenCentral"
-            def releasesRepoUrl = "https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/"
-            def snapshotsRepoUrl = "https://s01.oss.sonatype.org/content/repositories/snapshots/"
-            url = version.toString().endsWith('SNAPSHOT') ? snapshotsRepoUrl : releasesRepoUrl
-            credentials {
-                username = providers.environmentVariable("MAVEN_CENTRAL_USERNAME").orNull
-                password = providers.environmentVariable("MAVEN_CENTRAL_PASSWORD").orNull
-            }
-        }
-    }
 }
 
-signing {
-    def signingKey = providers.environmentVariable("GPG_SIGNING_KEY").orNull
-    def signingPassword = providers.environmentVariable("GPG_SIGNING_PASSWORD").orNull
-    if (signingKey != null && signingPassword != null) {
-        useInMemoryPgpKeys(signingKey, signingPassword)
-        sign publishing.publications.mavenJava
+// Match JaX: local releases use user Gradle credentials and the GPG agent;
+// CI supplies Gradle properties through environment variables.
+if (providers.gradleProperty('centralRelease').isPresent()) {
+    mavenPublishing {
+        publishToMavenCentral()
+        signAllPublications()
+    }
+    if (!providers.gradleProperty('signingInMemoryKey').isPresent()) {
+        signing {
+            useGpgCmd()
+        }
     }
 }
 

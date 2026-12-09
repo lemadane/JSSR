@@ -41,19 +41,24 @@ jobs:
       - name: Run JMH Release Benchmark Suite
         run: ./gradlew jmh --no-configuration-cache -Pversion=${TAG_VERSION} --info
 
-      - name: Build & Publish Artifacts to Maven Central & Local
+      - name: Sign and Publish to Maven Central
         env:
-          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
-          GPG_SIGNING_PASSWORD: ${{ secrets.GPG_SIGNING_PASSWORD }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
         run: |
-          if [ -z "$MAVEN_CENTRAL_USERNAME" ] || [ -z "$MAVEN_CENTRAL_PASSWORD" ] || [ -z "$GPG_SIGNING_KEY" ] || [ -z "$GPG_SIGNING_PASSWORD" ]; then
-            echo "::error::Required Maven Central credentials or GPG secrets are missing. Release publication aborted."
-            exit 1
-          fi
-          echo "Publishing GPG-signed artifacts to Maven Central Sonatype OSSRH..."
-          ./gradlew publishMavenJavaPublicationToMavenCentralRepository -Pversion=${TAG_VERSION}
+          for variable in \
+            ORG_GRADLE_PROJECT_mavenCentralUsername \
+            ORG_GRADLE_PROJECT_mavenCentralPassword \
+            ORG_GRADLE_PROJECT_signingInMemoryKey \
+            ORG_GRADLE_PROJECT_signingInMemoryKeyPassword; do
+            if [[ -z "${!variable}" ]]; then
+              echo "::error::Missing required publishing secret for ${variable}"
+              exit 1
+            fi
+          done
+          ./gradlew -PcentralRelease publishAndReleaseToMavenCentral -Pversion="${TAG_VERSION}"
 
       - name: Upload JMH Benchmark Reports
         uses: actions/upload-artifact@v4
