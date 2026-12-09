@@ -4,6 +4,38 @@ All notable changes to the **JSSR (Java Server-Side Rendering)** project will be
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Annotation-based public record components via `com.jssr.annotation.JssrComponent`,
+  alongside the existing `com.jssr.core.JssrComponent` interface. Both styles work with
+  discovery, interpreted/precompiled rendering, nested tags, and Spring MVC responses.
+- `Jssr` facade for rendering and registration without annotation/interface import conflicts.
+- Optional JDK-only annotation processor packaged in the JSSR artifact, validating the
+  record and `public String render()` contract during compilation. Runtime validation
+  remains active if processing is disabled.
+- Dependency-free, non-Spring component discovery through one startup call:
+  `JssrComponent.registerPackage(Application.class)` or a package name.
+  `registerPackages(ClassLoader, String...)` supports multiple packages and custom loaders.
+- Discovery of public component records in classpath directories and ordinary JARs,
+  including JARs without directory entries and local manifest `Class-Path` dependencies.
+- Optional Spring MVC discovery through `@EnableJssr`, for Spring Boot or plain Spring.
+  This also installs the MVC converter; a separate core discovery call is unnecessary.
+- Startup duplicate-tag validation without constructing components or running their
+  static initializers. Discovery is not part of the render path.
+- Standalone HTTP tests without Spring, directory and executable-JAR coverage in both
+  rendering modes, and tests for custom loaders, conflicts, and repeated registration.
+
+### Changed
+
+- Todo demo components now rely on one `@EnableJssr` declaration at application startup
+  instead of individual static registration blocks.
+- Documented the two startup options and their availability separately from published
+  version `1.3.0`. Explicit registration and `@Import(JssrMvcConfig.class)` remain supported.
+
+---
+
 ## [1.3.0] - 2026-08-11
 
 ### Complete Shared Security, AST Precompiler Parity & Maven Central Release

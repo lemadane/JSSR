@@ -1,6 +1,7 @@
 package com.jssr.core.compiler;
 
 import com.jssr.core.JssrComponent;
+import com.jssr.core.ComponentTypes;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
@@ -77,10 +78,10 @@ public final class JssrPrecompiler {
     /**
      * Get the compilation status for a component class.
      *
-     * @param componentClass Component class implementing JssrComponent
+     * @param componentClass Interface-based or annotation-based component class
      * @return Current CompilationStatus (NOT_COMPILED, COMPILED, FALLBACK, FAILED)
      */
-    public static CompilationStatus status(Class<? extends JssrComponent> componentClass) {
+    public static CompilationStatus status(Class<?> componentClass) {
         if (componentClass == null) {
             return CompilationStatus.NOT_COMPILED;
         }
@@ -90,17 +91,17 @@ public final class JssrPrecompiler {
     /**
      * Compile or retrieve cached precompiled JVM bytecode executable for a component class.
      *
-     * @param componentClass Component class implementing JssrComponent
+     * @param componentClass Interface-based or annotation-based component class
      * @return CompiledTemplateExecutable instance
      */
-    public static CompiledTemplateExecutable compile(Class<? extends JssrComponent> componentClass) {
+    public static CompiledTemplateExecutable compile(Class<?> componentClass) {
         if (componentClass == null) {
             throw new IllegalArgumentException("Component class cannot be null");
         }
 
+        ComponentTypes.validate(componentClass);
         return COMPILED_CACHE.computeIfAbsent(componentClass, clazz -> {
-            @SuppressWarnings("unchecked")
-            Class<? extends JssrComponent> jcClass = (Class<? extends JssrComponent>) clazz;
+            Class<?> jcClass = clazz;
 
             if (!InMemoryBytecodeCompiler.isAvailable()) {
                 handleFailure(jcClass, "JavaCompiler tool is unavailable in current JVM environment.", null);
@@ -132,18 +133,18 @@ public final class JssrPrecompiler {
      * @param componentClasses Collection of component classes to precompile
      * @return CompilationReport summarizing compilation diagnostics
      */
-    public static CompilationReport precompileAll(Collection<Class<? extends JssrComponent>> componentClasses) {
+    public static CompilationReport precompileAll(Collection<? extends Class<?>> componentClasses) {
         long startTime = System.currentTimeMillis();
         if (componentClasses == null || componentClasses.isEmpty()) {
             return new CompilationReport(0, 0, 0, 0, 0, Collections.emptyMap());
         }
 
-        Map<Class<? extends JssrComponent>, CompilationStatus> details = new HashMap<>();
+        Map<Class<?>, CompilationStatus> details = new HashMap<>();
         int compiled = 0;
         int fallback = 0;
         int failed = 0;
 
-        for (Class<? extends JssrComponent> clazz : componentClasses) {
+        for (Class<?> clazz : componentClasses) {
             if (clazz != null) {
                 compile(clazz);
                 CompilationStatus st = status(clazz);
@@ -175,7 +176,7 @@ public final class JssrPrecompiler {
      * @param component Component instance
      * @return Rendered HTML string
      */
-    public static String renderPrecompiled(JssrComponent component) {
+    public static String renderPrecompiled(Object component) {
         return renderPrecompiled(component, Collections.emptyMap());
     }
 
@@ -186,7 +187,7 @@ public final class JssrPrecompiler {
      * @param localScope Local scope map
      * @return Rendered HTML string
      */
-    public static String renderPrecompiled(JssrComponent component, Map<String, Object> localScope) {
+    public static String renderPrecompiled(Object component, Map<String, Object> localScope) {
         if (component == null) {
             return "";
         }
@@ -196,7 +197,7 @@ public final class JssrPrecompiler {
         return sb.toString();
     }
 
-    private static void handleFailure(Class<? extends JssrComponent> componentClass, String message, Throwable cause) {
+    private static void handleFailure(Class<?> componentClass, String message, Throwable cause) {
         CompilationFailureMode mode = FAILURE_MODE.get();
         String fullMsg = "JSSR precompilation failure for " + componentClass.getName() + ": " + message;
 
@@ -213,20 +214,33 @@ public final class JssrPrecompiler {
     }
 
     private static CompiledTemplateExecutable createFallbackExecutable() {
-        return (component, localScope, sb) -> {
-            if (component == null) return;
-            String rawHtml = component.render();
-            if (rawHtml == null || rawHtml.isBlank()) {
-                if (rawHtml != null) sb.append(rawHtml);
-                return;
+        return new CompiledTemplateExecutable() {
+            @Override public void render(JssrComponent component, Map<String, Object> scope, StringBuilder sb) {
+                render((Object) component, scope, sb);
             }
-            Map<String, Object> scope = (localScope == null) ? Collections.emptyMap() : localScope;
-            String controlFlowProcessed = JssrComponent.processControlFlow(component, scope, rawHtml);
-            String interpolatedHtml = JssrComponent.interpolateVariables(component, scope, controlFlowProcessed);
-            String finalHtml = JssrComponent.processCustomTags(interpolatedHtml);
-            if (finalHtml != null) {
-                sb.append(finalHtml);
+            @Override public void render(Object component, Map<String, Object> localScope, StringBuilder sb) {
+                if (component == null) return;
+                String rawHtml = ComponentTypes.template(component);
+                if (rawHtml == null || rawHtml.isBlank()) {
+                    if (rawHtml != null) sb.append(rawHtml);
+                    return;
+                }
+                Map<String, Object> scope = (localScope == null) ? Collections.emptyMap() : localScope;
+                String controlFlowProcessed = JssrComponent.processControlFlow(component, scope, rawHtml);
+                String interpolatedHtml = JssrComponent.interpolateVariables(component, scope, controlFlowProcessed);
+                String finalHtml = JssrComponent.processCustomTags(interpolatedHtml);
+                if (finalHtml != null) {
+                    sb.append(finalHtml);
+                }
             }
         };
+    }
+
+    public static String renderPrecompiled(JssrComponent component) {
+        return renderPrecompiled((Object) component);
+    }
+
+    public static String renderPrecompiled(JssrComponent component, Map<String, Object> localScope) {
+        return renderPrecompiled((Object) component, localScope);
     }
 }

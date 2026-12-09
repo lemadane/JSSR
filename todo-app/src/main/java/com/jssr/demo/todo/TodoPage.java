@@ -5,11 +5,6 @@ import java.util.List;
 
 public record TodoPage(List<Todo> todos, long totalCount, long completedCount, String query) implements JssrComponent {
 
-    static {
-        JssrComponent.register("TodoList", TodoList.class);
-        JssrComponent.register("TodoForm", TodoForm.class);
-    }
-
     @Override
     public String render() {
         return """

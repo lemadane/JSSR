@@ -1,6 +1,7 @@
 package com.jssr.core.compiler;
 
 import com.jssr.core.JssrComponent;
+import com.jssr.core.ComponentTypes;
 import com.jssr.core.compiler.ast.TemplateNode;
 import com.jssr.core.compiler.ast.TemplateParser;
 
@@ -32,11 +33,11 @@ public final class JavaCodeGenerator {
     /**
      * Generate Java source code for a JSSR component class using AST compilation.
      *
-     * @param componentClass Component class implementing JssrComponent
+     * @param componentClass Interface-based or annotation-based component class
      * @param className Simple name for the generated class
      * @return Full Java source code string
      */
-    public String generateClassSource(Class<? extends JssrComponent> componentClass, String className) {
+    public String generateClassSource(Class<?> componentClass, String className) {
         String extractedTemplate = tryExtractTemplate(componentClass);
 
         StringBuilder sb = new StringBuilder();
@@ -46,10 +47,11 @@ public final class JavaCodeGenerator {
         sb.append("import java.util.Map;\n");
         sb.append("import java.util.Collections;\n\n");
         sb.append("public final class ").append(className).append(" implements CompiledTemplateExecutable {\n");
+        sb.append("    @Override public void render(JssrComponent component, Map<String, Object> scope, StringBuilder sb) { render((Object) component, scope, sb); }\n");
         sb.append("    @Override\n");
-        sb.append("    public void render(JssrComponent component, Map<String, Object> localScope, StringBuilder sb) {\n");
+        sb.append("    public void render(Object component, Map<String, Object> localScope, StringBuilder sb) {\n");
         sb.append("        if (component == null) return;\n");
-        sb.append("        String rawHtml = component.render();\n");
+        sb.append("        String rawHtml = com.jssr.core.ComponentTypes.template(component);\n");
         sb.append("        if (rawHtml == null || rawHtml.isBlank()) {\n");
         sb.append("            if (rawHtml != null) sb.append(rawHtml);\n");
         sb.append("            return;\n");
@@ -59,7 +61,7 @@ public final class JavaCodeGenerator {
         sb.append("        renderContent(component, scope, rawHtml, content);\n");
         sb.append("        sb.append(JssrComponent.processCustomTags(content.toString()));\n");
         sb.append("    }\n\n");
-        sb.append("    private void renderContent(JssrComponent component, Map<String, Object> scope, String rawHtml, StringBuilder sb) {\n");
+        sb.append("    private void renderContent(Object component, Map<String, Object> scope, String rawHtml, StringBuilder sb) {\n");
 
         // Custom-tag props need the shared interpolator's object bindings and paired-body
         // handling. Detect syntax rather than registry entries so late registration works.
@@ -86,7 +88,7 @@ public final class JavaCodeGenerator {
         }
 
         sb.append("    }\n\n");
-        sb.append("    private void renderDynamic(JssrComponent component, Map<String, Object> scope, String rawHtml, StringBuilder sb) {\n");
+        sb.append("    private void renderDynamic(Object component, Map<String, Object> scope, String rawHtml, StringBuilder sb) {\n");
         sb.append("        String controlFlowProcessed = JssrComponent.processControlFlow(component, scope, rawHtml);\n");
         sb.append("        String interpolatedHtml = JssrComponent.interpolateVariables(component, scope, controlFlowProcessed);\n");
         sb.append("        if (interpolatedHtml != null) sb.append(interpolatedHtml);\n");
@@ -98,7 +100,7 @@ public final class JavaCodeGenerator {
 
     private void generateNodeStatements(
             List<TemplateNode> nodes,
-            Class<? extends JssrComponent> componentClass,
+            Class<?> componentClass,
             Map<String, Class<?>> recordFields,
             boolean canDirectCast,
             StringBuilder sb,
@@ -298,7 +300,7 @@ public final class JavaCodeGenerator {
                         } else {
                             sb.append(indent).append("sb.append(c.").append(expr).append("() != null ? c.").append(expr).append("().render() : \"\");\n");
                         }
-                    } else if (JssrComponent.class.isAssignableFrom(type)) {
+                    } else if (ComponentTypes.isComponentClass(type)) {
                         if (isQuotedAttr) {
                             sb.append(indent).append("sb.append(c.").append(expr).append("() != null ? JssrComponent.escapeHtml(com.jssr.core.compiler.JssrPrecompiler.renderPrecompiled(c.").append(expr).append("())) : \"\");\n");
                         } else {
@@ -527,7 +529,7 @@ public final class JavaCodeGenerator {
      * @param componentClass Component record class
      * @return Raw template string or null if instantiation fails
      */
-    public static String tryExtractTemplate(Class<? extends JssrComponent> componentClass) {
+    public static String tryExtractTemplate(Class<?> componentClass) {
         try {
             if (componentClass.isRecord()) {
                 RecordComponent[] rcs = componentClass.getRecordComponents();
@@ -537,15 +539,15 @@ public final class JavaCodeGenerator {
                     paramTypes[i] = rcs[i].getType();
                     dummyArgs[i] = getDummyValue(rcs[i].getName(), rcs[i].getType());
                 }
-                Constructor<? extends JssrComponent> ctor = componentClass.getDeclaredConstructor(paramTypes);
+                Constructor<?> ctor = componentClass.getDeclaredConstructor(paramTypes);
                 ctor.setAccessible(true);
-                JssrComponent dummy = ctor.newInstance(dummyArgs);
-                return dummy.render();
+                Object dummy = ctor.newInstance(dummyArgs);
+                return ComponentTypes.template(dummy);
             } else {
-                Constructor<? extends JssrComponent> ctor = componentClass.getDeclaredConstructor();
+                Constructor<?> ctor = componentClass.getDeclaredConstructor();
                 ctor.setAccessible(true);
-                JssrComponent dummy = ctor.newInstance();
-                return dummy.render();
+                Object dummy = ctor.newInstance();
+                return ComponentTypes.template(dummy);
             }
         } catch (Exception e) {
             return null;

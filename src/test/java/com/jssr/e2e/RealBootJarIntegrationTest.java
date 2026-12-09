@@ -77,6 +77,17 @@ public class RealBootJarIntegrationTest {
                 "Precompiler status must be COMPILED under genuine java -jar LaunchedURLClassLoader, but got: " + body);
     }
 
+    @Test
+    void discoversComponentRecordsInsideExecutableJar() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + PORT + "/test-discovery"))
+                .timeout(Duration.ofSeconds(20)).header("Accept", "text/html").GET().build();
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode(), response.body());
+        assertTrue(response.body().contains("<h1>Discovered</h1>"), response.body());
+        assertTrue(response.body().contains("<span>Active</span>"), response.body());
+        assertFalse(response.body().contains("<UserCard"), response.body());
+    }
+
     @AfterAll
     static void stopFatJarProcess() {
         if (bootProcess != null && bootProcess.isAlive()) {

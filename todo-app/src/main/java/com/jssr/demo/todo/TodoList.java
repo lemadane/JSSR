@@ -5,10 +5,6 @@ import java.util.List;
 
 public record TodoList(List<Todo> todos) implements JssrComponent {
 
-    static {
-        JssrComponent.register("TodoRow", TodoRow.class);
-    }
-
     @Override
     public String render() {
         return """

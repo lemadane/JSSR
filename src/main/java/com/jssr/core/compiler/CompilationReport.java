@@ -1,6 +1,5 @@
 package com.jssr.core.compiler;
 
-import com.jssr.core.JssrComponent;
 import java.util.Collections;
 import java.util.Map;
 
@@ -13,7 +12,7 @@ public record CompilationReport(
     int fallbackCount,
     int failedCount,
     long elapsedTimeMs,
-    Map<Class<? extends JssrComponent>, CompilationStatus> details
+    Map<? extends Class<?>, CompilationStatus> details
 ) {
     public CompilationReport {
         details = (details == null) ? Collections.emptyMap() : Collections.unmodifiableMap(details);

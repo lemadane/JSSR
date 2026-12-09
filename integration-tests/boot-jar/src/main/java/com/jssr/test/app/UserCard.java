@@ -1,9 +1,9 @@
 package com.jssr.test.app;
 
-import com.jssr.core.JssrComponent;
+import com.jssr.annotation.JssrComponent;
 
-public record UserCard(String name, boolean active) implements JssrComponent {
-    @Override
+@JssrComponent
+public record UserCard(String name, boolean active) {
     public String render() {
         return "<h1>${name}</h1>@if(active) { <span>Active</span> }";
     }

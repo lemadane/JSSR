@@ -4,10 +4,6 @@ import com.jssr.core.JssrComponent;
 
 public record TodoRow(Todo todo) implements JssrComponent {
 
-    static {
-        JssrComponent.register("TodoActionBar", TodoActionBar.class);
-    }
-
     @Override
     public String render() {
         return """

@@ -16,4 +16,12 @@ public interface CompiledTemplateExecutable {
      * @param sb Output buffer to append rendered HTML content
      */
     void render(JssrComponent component, Map<String, Object> localScope, StringBuilder sb);
+    /** Render an annotated record; existing interface-only executables remain supported. */
+    default void render(Object component, Map<String, Object> localScope, StringBuilder sb) {
+        if (component == null || component instanceof JssrComponent) {
+            render((JssrComponent) component, localScope, sb);
+        } else {
+            throw new IllegalArgumentException("This executable only supports interface components");
+        }
+    }
 }

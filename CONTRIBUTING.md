@@ -42,7 +42,7 @@ JSSR is designed for zero-dependency, ultra-fast SSR workloads in production env
 All Pull Requests (PRs) must meet the following criteria before approval:
 
 ### 1. Architectural Guidelines
-- **Record-First Design**: UI components must be implemented as immutable Java Records implementing `JssrComponent`.
+- **Record-First Design**: UI components are immutable public Java records that implement `com.jssr.core.JssrComponent` or use `@com.jssr.annotation.JssrComponent`.
 - **Fail-Closed Security**: Any ambiguous or potentially unsafe context interpolation must fail closed with an explicit `IllegalArgumentException`.
 - **Explicit Type Escaping**: Use `SafeUrl`, `BooleanAttribute`, `HtmlAttribute`, or `RawHtml` for specialized contexts; never allow plain `String` to produce raw HTML or dynamic attributes.
 
@@ -79,3 +79,34 @@ All Pull Requests (PRs) must meet the following criteria before approval:
    ./gradlew build
    ./gradlew test
    ```
+
+## Component Discovery Changes
+
+Keep non-Spring discovery in the core dependent only on JDK APIs. Spring discovery
+belongs in the optional `com.jssr.spring` integration. Both mechanisms run at
+application startup, not during rendering; neither should instantiate discovered
+records or run their static initializers.
+
+Run the full regression suite after changing discovery:
+
+```bash
+./gradlew test
+```
+
+Relevant coverage includes `ComponentDiscoveryTest`, `StandaloneDiscoveryE2ETest`,
+`JssrComponentRegistrarTest`, `AutoRegistrationE2ETest`, and
+`RealBootJarIntegrationTest`, plus the todo demo tests. Preserve checks for public
+records, recursive package discovery, duplicate names, repeated registration,
+class directories, JARs without directory entries, and custom class loaders.
+
+Keep [the setup guide](README.md#component-registration-choose-one-setup),
+[demo documentation](todo-app/README.md#component-registration), and the
+[unreleased changelog](CHANGELOG.md#unreleased) consistent. Do not describe
+unreleased discovery APIs as available in a previously published artifact.
+
+Both component declaration styles must share rendering and escaping behavior.
+Cover mixed component trees in both rendering modes and direct annotated Spring MVC
+responses. `AnnotationComponentsTest` exercises parity; `AnnotationProcessorTest`
+compiles consumer code against the packaged JAR, checking processor discovery and
+invalid contracts. Keep processor dependencies limited to JDK APIs and document that
+annotation users must enable processing for compile-time checks.

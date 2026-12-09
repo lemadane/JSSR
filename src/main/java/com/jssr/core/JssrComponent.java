@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Core interface for Record-based Java Server-Side Rendering (JSSR) components.
- * Every UI component is an immutable Java Record implementing JssrComponent.
+ * Components may implement this interface or use com.jssr.annotation.JssrComponent.
  */
 public interface JssrComponent {
 
@@ -59,10 +59,39 @@ public interface JssrComponent {
      * Register a custom component tag.
      *
      * @param tagName Tag name (e.g. "UserCard")
-     * @param clazz Component class implementing JssrComponent
+     * @param clazz Interface-based or annotation-based component class
      */
-    static void register(String tagName, Class<? extends JssrComponent> clazz) {
-        REGISTRY.put(tagName, clazz);
+    static void register(String tagName, Class<?> clazz) {
+        ComponentTypes.register(tagName, clazz);
+    }
+
+    /**
+     * Discover public component records recursively in a package at application startup.
+     * Uses the thread context class loader. No scanning occurs during rendering.
+     * @param basePackage package to scan, for example {@code com.example.components}
+     */
+    static void registerPackage(String basePackage) {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        registerPackages(loader != null ? loader : JssrComponent.class.getClassLoader(), basePackage);
+    }
+
+    /**
+     * Discover components in a marker class's package and subpackages using its class loader.
+     * @param packageMarker application class or another class in the desired package
+     */
+    static void registerPackage(Class<?> packageMarker) {
+        Objects.requireNonNull(packageMarker, "packageMarker");
+        registerPackages(packageMarker.getClassLoader(), packageMarker.getPackageName());
+    }
+
+    /**
+     * Discover and register several packages together. Duplicate simple names fail before
+     * any mappings are changed. Supports standard classpath directories and JARs.
+     * @param loader class loader used by the application
+     * @param basePackages packages to scan recursively
+     */
+    static void registerPackages(ClassLoader loader, String... basePackages) {
+        ComponentDiscovery.register(loader, basePackages);
     }
 
     /**
@@ -93,17 +122,18 @@ public interface JssrComponent {
      * @param component Component instance
      * @return Fully rendered HTML string with resolved variables and child tags
      */
-    static String render(JssrComponent component) {
+    static String render(Object component) {
         return render(component, Collections.emptyMap());
     }
 
-    static String render(JssrComponent component, Map<String, Object> localScope) {
+    static String render(Object component, Map<String, Object> localScope) {
         return render(component, localScope, null);
     }
 
-    static String render(JssrComponent component, Map<String, Object> localScope, String explicitRawHtml) {
+    static String render(Object component, Map<String, Object> localScope, String explicitRawHtml) {
         if (component == null) return "";
-        // The class-level compiled template represents component.render(), not an explicit override.
+        ComponentTypes.validate(component.getClass());
+        // The class-level compiled template represents render(), not an explicit override.
         if (explicitRawHtml == null && com.jssr.core.compiler.JssrPrecompiler.isGlobalPrecompilationEnabled()) {
             return renderPrecompiled(component, localScope);
         }
@@ -121,7 +151,7 @@ public interface JssrComponent {
 
         RENDER_DEPTH.set(depth + 1);
         try {
-            String rawHtml = explicitRawHtml != null ? explicitRawHtml : component.render();
+            String rawHtml = explicitRawHtml != null ? explicitRawHtml : ComponentTypes.template(component);
             if (rawHtml == null || rawHtml.isBlank()) {
                 return rawHtml == null ? "" : rawHtml;
             }
@@ -154,7 +184,7 @@ public interface JssrComponent {
         return ATTRIBUTE_OBJECT_BINDINGS.get().get(token);
     }
 
-    static String renderPrecompiled(JssrComponent component, Map<String, Object> localScope) {
+    static String renderPrecompiled(Object component, Map<String, Object> localScope) {
         if (component == null) return "";
         int depth = RENDER_DEPTH.get();
         if (depth > MAX_RENDER_DEPTH) {
@@ -248,11 +278,11 @@ public interface JssrComponent {
      * @param html HTML template string containing ${fieldName} placeholders
      * @return HTML string with interpolated variable values
      */
-    static String interpolateVariables(JssrComponent component, String html) {
+    static String interpolateVariables(Object component, String html) {
         return interpolateVariables(component, Collections.emptyMap(), html);
     }
 
-    static String interpolateVariables(JssrComponent component, Map<String, Object> localScope, String html) {
+    static String interpolateVariables(Object component, Map<String, Object> localScope, String html) {
         if (component == null || html == null || html.isBlank() || !html.contains("${")) {
             return html == null ? "" : html;
         }
@@ -393,8 +423,8 @@ public interface JssrComponent {
                                 formattedVal = escapeHtml(safeSet.render());
                             } else if (val instanceof SafeUrlList safeList) {
                                 formattedVal = escapeHtml(safeList.render());
-                            } else if (val instanceof JssrComponent jc) {
-                                formattedVal = escapeHtml(JssrComponent.render(jc));
+                            } else if (ComponentTypes.isComponent(val)) {
+                                formattedVal = escapeHtml(JssrComponent.render(val));
                             } else if (val instanceof Optional<?> opt) {
                                 formattedVal = opt.map(o -> escapeHtml(o.toString())).orElse("");
                             } else {
@@ -417,8 +447,8 @@ public interface JssrComponent {
                             valStr = escapeHtml(safeSet.render());
                         } else if (val instanceof SafeUrlList safeList) {
                             valStr = escapeHtml(safeList.render());
-                        } else if (val instanceof JssrComponent jc) {
-                            valStr = JssrComponent.render(jc);
+                        } else if (ComponentTypes.isComponent(val)) {
+                            valStr = JssrComponent.render(val);
                         } else if (val instanceof Optional<?> opt) {
                             valStr = opt.map(o -> escapeHtml(o.toString())).orElse("");
                         } else {
@@ -472,7 +502,7 @@ public interface JssrComponent {
                             char delim = html.charAt(tagNameEnd);
                             if (delim == ' ' || delim == '\t' || delim == '\n' || delim == '\r' || delim == '/' || delim == '>') {
                                 String tagName = html.substring(tagNameStart, tagNameEnd);
-                                inCustomTag = REGISTRY.containsKey(tagName);
+                                inCustomTag = (ComponentTypes.registered(tagName) != null);
                             }
                         }
                     }
@@ -557,7 +587,7 @@ public interface JssrComponent {
      * @return Rendered HTML string with custom tags replaced by component HTML
      */
     static String processCustomTags(String html) {
-        if (REGISTRY.isEmpty() || html == null || html.isBlank()) {
+        if (ComponentTypes.registryEmpty() || html == null || html.isBlank()) {
             return html == null ? "" : html;
         }
 
@@ -625,7 +655,7 @@ public interface JssrComponent {
                 if (tagNameEnd < len) {
                     char delim = html.charAt(tagNameEnd);
                     if (delim == ' ' || delim == '\t' || delim == '\n' || delim == '\r' || delim == '/' || delim == '>') {
-                        if (REGISTRY.containsKey(tagName)) {
+                        if (ComponentTypes.registered(tagName) != null) {
                             int tagEnd = -1;
                             char inQuote = 0;
                             for (int j = tagNameEnd; j < len; j++) {
@@ -651,7 +681,7 @@ public interface JssrComponent {
                                         ? rawTagContent.substring(0, rawTagContent.length() - 1).trim()
                                         : rawTagContent;
 
-                                Class<? extends JssrComponent> clazz = REGISTRY.get(tagName);
+                                Class<?> clazz = ComponentTypes.registered(tagName);
                                 Map<String, String> attrs = parseAttributes(attrString);
 
                                 int nextIndex = tagEnd + 1;
@@ -809,7 +839,7 @@ public interface JssrComponent {
         return METADATA_CACHE.get(clazz);
     }
 
-    private static String instantiateAndRender(Class<? extends JssrComponent> clazz, Map<String, String> attrs, boolean hasPairedBody) {
+    private static String instantiateAndRender(Class<?> clazz, Map<String, String> attrs, boolean hasPairedBody) {
         try {
             ComponentMetadata meta = getMetadata(clazz);
             if (meta.isRecord) {
@@ -860,10 +890,10 @@ public interface JssrComponent {
                     }
                 }
 
-                JssrComponent instance = (JssrComponent) meta.constructor.newInstance(args);
+                Object instance = meta.constructor.newInstance(args);
                 return JssrComponent.render(instance);
             } else {
-                JssrComponent instance = (JssrComponent) meta.constructor.newInstance();
+                Object instance = meta.constructor.newInstance();
                 return JssrComponent.render(instance);
             }
         } catch (Exception e) {
@@ -1061,11 +1091,11 @@ public interface JssrComponent {
     /**
      * Parse control flow directives (@if, @for, @continue, @break, @return) in component templates.
      */
-    static String processControlFlow(JssrComponent component, String template) {
+    static String processControlFlow(Object component, String template) {
         return processControlFlow(component, Collections.emptyMap(), template);
     }
 
-    static String processControlFlow(JssrComponent component, Map<String, Object> localScope, String template) {
+    static String processControlFlow(Object component, Map<String, Object> localScope, String template) {
         if (component == null || template == null || template.isBlank() 
                 || (!template.contains("@if") && !template.contains("@for")
                     && !template.contains("@switch") && !template.contains("@try") && !template.contains("@throw")
@@ -1075,7 +1105,7 @@ public interface JssrComponent {
         return parseControlFlowBlocks(component, localScope, template).content();
     }
 
-    private static ControlFlowResult parseControlFlowBlocks(JssrComponent component, Map<String, Object> localScope, String text) {
+    private static ControlFlowResult parseControlFlowBlocks(Object component, Map<String, Object> localScope, String text) {
         if (text == null || text.isEmpty() 
                 || (!text.contains("@if") && !text.contains("@for")
                     && !text.contains("@switch") && !text.contains("@try") && !text.contains("@throw")
@@ -1262,7 +1292,7 @@ public interface JssrComponent {
         return -1;
     }
 
-    private static IfBlockResult parseIfBlockAt(JssrComponent component, String text, int startIdx) {
+    private static IfBlockResult parseIfBlockAt(Object component, String text, int startIdx) {
         int len = text.length();
         List<Branch> branches = new ArrayList<>();
 
@@ -1345,7 +1375,7 @@ public interface JssrComponent {
 
     record ForBlockResult(String loopVar, String listExpr, String loopBody, String elseBody, boolean hasElse, int endIndex) {}
 
-    private static ForBlockResult parseForBlockAt(JssrComponent component, String text, int startIdx) {
+    private static ForBlockResult parseForBlockAt(Object component, String text, int startIdx) {
         int len = text.length();
         int condOpen = text.indexOf('(', startIdx + 4);
         int condClose = (condOpen != -1) ? findMatchingParen(text, condOpen) : -1;
@@ -1410,7 +1440,7 @@ public interface JssrComponent {
 
     record TryBlockResult(String tryBody, String catchVar, String catchBody, boolean hasCatch, String finallyBody, boolean hasFinally, int endIndex) {}
 
-    private static TryBlockResult parseTryBlockAt(JssrComponent component, String text, int startIdx) {
+    private static TryBlockResult parseTryBlockAt(Object component, String text, int startIdx) {
         int len = text.length();
 
         int openBrace = findNextChar(text, startIdx + 4, '{');
@@ -1485,7 +1515,7 @@ public interface JssrComponent {
     record SwitchBlockResult(String switchExpr, List<SwitchCase> cases, SwitchCase defaultCase, boolean hasDefault, int endIndex) {}
     record SwitchCase(String caseExpr, String body, boolean isDefault) {}
 
-    private static SwitchBlockResult parseSwitchBlockAt(JssrComponent component, String text, int startIdx) {
+    private static SwitchBlockResult parseSwitchBlockAt(Object component, String text, int startIdx) {
         int len = text.length();
         int condOpen = text.indexOf('(', startIdx + 7);
         int condClose = (condOpen != -1) ? findMatchingParen(text, condOpen) : -1;
@@ -1613,7 +1643,7 @@ public interface JssrComponent {
         return -1;
     }
 
-    private static ControlFlowResult evaluateSwitchBlockResult(JssrComponent component, Map<String, Object> localScope, SwitchBlockResult switchResult) {
+    private static ControlFlowResult evaluateSwitchBlockResult(Object component, Map<String, Object> localScope, SwitchBlockResult switchResult) {
         Object switchVal;
         String expr = switchResult.switchExpr.trim();
         if (expr.startsWith("typeof(") && expr.endsWith(")")) {
@@ -1672,7 +1702,7 @@ public interface JssrComponent {
         return trimmed;
     }
 
-    private static ControlFlowResult evaluateIfBlockResult(JssrComponent component, Map<String, Object> localScope, IfBlockResult blockResult) {
+    private static ControlFlowResult evaluateIfBlockResult(Object component, Map<String, Object> localScope, IfBlockResult blockResult) {
         for (Branch b : blockResult.branches) {
             if (b.isElse) {
                 ControlFlowResult flowRes = parseControlFlowBlocks(component, localScope, b.body);
@@ -1694,7 +1724,7 @@ public interface JssrComponent {
         return new ControlFlowResult("", LoopSignal.NONE);
     }
 
-    private static ControlFlowResult evaluateForBlockResult(JssrComponent component, Map<String, Object> localScope, ForBlockResult forResult) {
+    private static ControlFlowResult evaluateForBlockResult(Object component, Map<String, Object> localScope, ForBlockResult forResult) {
         PropertyResult listRes = resolveProperty(component, localScope, forResult.listExpr);
         List<?> items = toList(listRes.value());
 
@@ -1809,7 +1839,7 @@ public interface JssrComponent {
         return -1;
     }
 
-    private static void executeThrowDirective(JssrComponent component, Map<String, Object> localScope, String throwExpr) {
+    private static void executeThrowDirective(Object component, Map<String, Object> localScope, String throwExpr) {
         if (throwExpr != null && throwExpr.trim().startsWith("new ")) {
             String expr = throwExpr.trim().substring(4).trim();
             int parenOpen = expr.indexOf('(');
@@ -1855,7 +1885,7 @@ public interface JssrComponent {
         throw new RuntimeException(message);
     }
 
-    private static ControlFlowResult evaluateTryBlockResult(JssrComponent component, Map<String, Object> localScope, TryBlockResult tryResult) {
+    private static ControlFlowResult evaluateTryBlockResult(Object component, Map<String, Object> localScope, TryBlockResult tryResult) {
         StringBuilder sb = new StringBuilder();
         LoopSignal signal = LoopSignal.NONE;
         try {
@@ -1912,7 +1942,7 @@ public interface JssrComponent {
 
     public record ConditionResult(boolean matches, Map<String, Object> bindings) {}
 
-    public static ConditionResult evaluateConditionWithBinding(JssrComponent component, Map<String, Object> localScope, String conditionExpr) {
+    public static ConditionResult evaluateConditionWithBinding(Object component, Map<String, Object> localScope, String conditionExpr) {
         if (conditionExpr == null || conditionExpr.isBlank()) {
             return new ConditionResult(false, Collections.emptyMap());
         }
@@ -1968,11 +1998,11 @@ public interface JssrComponent {
     /**
      * Evaluate condition expression (e.g. "user.isAdmin", "!disabled", "role == 'ADMIN'", "count > 0").
      */
-    public static boolean evaluateCondition(JssrComponent component, String conditionExpr) {
+    public static boolean evaluateCondition(Object component, String conditionExpr) {
         return evaluateCondition(component, Collections.emptyMap(), conditionExpr);
     }
 
-    public static boolean evaluateCondition(JssrComponent component, Map<String, Object> localScope, String conditionExpr) {
+    public static boolean evaluateCondition(Object component, Map<String, Object> localScope, String conditionExpr) {
         if (conditionExpr == null || conditionExpr.isBlank()) {
             return false;
         }
@@ -2068,12 +2098,12 @@ public interface JssrComponent {
         return l;
     }
 
-    private static Object getPropertyValueOrNull(JssrComponent component, Map<String, Object> localScope, String path) {
+    private static Object getPropertyValueOrNull(Object component, Map<String, Object> localScope, String path) {
         PropertyResult res = resolveProperty(component, localScope, path);
         return res.found() ? res.value() : null;
     }
 
-    private static double getNumericValue(JssrComponent component, Map<String, Object> localScope, String path) {
+    private static double getNumericValue(Object component, Map<String, Object> localScope, String path) {
         Object val = getPropertyValueOrNull(component, localScope, path);
         if (val instanceof Number n) {
             return n.doubleValue();
@@ -2101,11 +2131,11 @@ public interface JssrComponent {
         return true;
     }
 
-    public static String renderInterpolatedExpression(JssrComponent component, Map<String, Object> localScope, String expr) {
+    public static String renderInterpolatedExpression(Object component, Map<String, Object> localScope, String expr) {
         return renderInterpolatedExpression(component, localScope, expr, false, "", (char) 0);
     }
 
-    public static String renderInterpolatedExpression(JssrComponent component, Map<String, Object> localScope, String expr, boolean inTag, String activeAttr, char quoteChar) {
+    public static String renderInterpolatedExpression(Object component, Map<String, Object> localScope, String expr, boolean inTag, String activeAttr, char quoteChar) {
         if (expr == null || expr.isBlank()) return "";
         PropertyResult res = resolveProperty(component, localScope, expr);
         if (!res.found()) {
@@ -2166,7 +2196,7 @@ public interface JssrComponent {
                 if (val instanceof SafeUrl safe) return escapeHtml(safe.render());
                 if (val instanceof SafeSrcSet safeSet) return escapeHtml(safeSet.render());
                 if (val instanceof SafeUrlList safeList) return escapeHtml(safeList.render());
-                if (val instanceof JssrComponent jc) return escapeHtml(com.jssr.core.compiler.JssrPrecompiler.renderPrecompiled(jc));
+                if (ComponentTypes.isComponent(val)) return escapeHtml(com.jssr.core.compiler.JssrPrecompiler.renderPrecompiled(val));
                 if (val instanceof Optional<?> opt) return opt.map(o -> escapeHtml(o.toString())).orElse("");
                 return escapeHtml(val.toString());
             }
@@ -2176,15 +2206,15 @@ public interface JssrComponent {
             if (val instanceof SafeUrl safe) return escapeHtml(safe.render());
             if (val instanceof SafeSrcSet safeSet) return escapeHtml(safeSet.render());
             if (val instanceof SafeUrlList safeList) return escapeHtml(safeList.render());
-            if (val instanceof JssrComponent jc) return com.jssr.core.compiler.JssrPrecompiler.renderPrecompiled(jc);
+            if (ComponentTypes.isComponent(val)) return com.jssr.core.compiler.JssrPrecompiler.renderPrecompiled(val);
             if (val instanceof Optional<?> opt) return opt.map(o -> escapeHtml(o.toString())).orElse("");
             return escapeHtml(val.toString());
         }
     }
 
-    public static String renderCustomTag(JssrComponent component, Map<String, Object> localScope, String tagName, Map<String, String> attributes) {
-        if (!REGISTRY.containsKey(tagName)) return "";
-        Class<? extends JssrComponent> clazz = REGISTRY.get(tagName);
+    public static String renderCustomTag(Object component, Map<String, Object> localScope, String tagName, Map<String, String> attributes) {
+        if (ComponentTypes.registered(tagName) == null) return "";
+        Class<?> clazz = ComponentTypes.registered(tagName);
         return instantiateAndRender(clazz, attributes != null ? attributes : Collections.emptyMap(), false);
     }
 
@@ -2231,5 +2261,62 @@ public interface JssrComponent {
                 this.constructor = c;
             }
         }
+    }
+
+    // Preserve entry points used by existing interface-based callers.
+    static String render(JssrComponent component) {
+        return render((Object) component);
+    }
+
+    static String render(JssrComponent component, Map<String, Object> localScope) {
+        return render((Object) component, localScope);
+    }
+
+    static String render(JssrComponent component, Map<String, Object> localScope, String explicitRawHtml) {
+        return render((Object) component, localScope, explicitRawHtml);
+    }
+
+    static String renderPrecompiled(JssrComponent component, Map<String, Object> localScope) {
+        return renderPrecompiled((Object) component, localScope);
+    }
+
+    static String interpolateVariables(JssrComponent component, String html) {
+        return interpolateVariables((Object) component, html);
+    }
+
+    static String interpolateVariables(JssrComponent component, Map<String, Object> localScope, String html) {
+        return interpolateVariables((Object) component, localScope, html);
+    }
+
+    static String processControlFlow(JssrComponent component, String template) {
+        return processControlFlow((Object) component, template);
+    }
+
+    static String processControlFlow(JssrComponent component, Map<String, Object> localScope, String template) {
+        return processControlFlow((Object) component, localScope, template);
+    }
+
+    public static ConditionResult evaluateConditionWithBinding(JssrComponent component, Map<String, Object> localScope, String conditionExpr) {
+        return evaluateConditionWithBinding((Object) component, localScope, conditionExpr);
+    }
+
+    public static boolean evaluateCondition(JssrComponent component, String conditionExpr) {
+        return evaluateCondition((Object) component, conditionExpr);
+    }
+
+    public static boolean evaluateCondition(JssrComponent component, Map<String, Object> localScope, String conditionExpr) {
+        return evaluateCondition((Object) component, localScope, conditionExpr);
+    }
+
+    public static String renderInterpolatedExpression(JssrComponent component, Map<String, Object> localScope, String expr) {
+        return renderInterpolatedExpression((Object) component, localScope, expr);
+    }
+
+    public static String renderInterpolatedExpression(JssrComponent component, Map<String, Object> localScope, String expr, boolean inTag, String activeAttr, char quoteChar) {
+        return renderInterpolatedExpression((Object) component, localScope, expr, inTag, activeAttr, quoteChar);
+    }
+
+    public static String renderCustomTag(JssrComponent component, Map<String, Object> localScope, String tagName, Map<String, String> attributes) {
+        return renderCustomTag((Object) component, localScope, tagName, attributes);
     }
 }

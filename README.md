@@ -589,22 +589,180 @@ are immutable; do not publish the same version both locally and through CI.
 
 ---
 
+## Component Declaration: Interface or Annotation
+
+**Unreleased:** both declaration styles below are supported by the working source.
+Annotation-based components and automatic discovery are not available in published
+version `1.3.0` yet. Existing interface components continue to work unchanged.
+
+Choose either style for each public record. They can be mixed in the same application
+and nested inside each other through custom tags or component-valued properties.
+
+### Existing Interface Style
+
+```java
+import com.jssr.core.JssrComponent;
+
+public record Greeting(String name) implements JssrComponent {
+    @Override
+    public String render() {
+        return "<h1>Hello, ${name}!</h1>";
+    }
+}
+```
+
+### Annotation Style
+
+```java
+import com.jssr.annotation.JssrComponent;
+
+@JssrComponent
+public record Greeting(String name) {
+    public String render() {
+        return "<h1>Hello, ${name}!</h1>";
+    }
+}
+```
+
+These are alternative definitions of `Greeting`, not two declarations to paste into
+one package. The annotation lives in `com.jssr.annotation`; the existing interface
+remains in `com.jssr.core`. Do not import both under the same simple name in one file.
+Use fully qualified names if a file needs both.
+
+Use the `Jssr` facade with either style:
+
+```java
+import com.jssr.core.Jssr;
+
+String html = Jssr.render(new Greeting("Alice"));
+String compiledHtml = Jssr.renderPrecompiled(new Greeting("Alice"));
+```
+
+Annotation-only records do not inherit the interface's convenience methods such as
+`renderPrecompiled()`. Their `render()` method returns the template; use the facade
+to evaluate it. Both styles share escaping, control flow, typed props, and precompilation.
+Spring MVC controllers may return either style directly when `@EnableJssr` is enabled.
+
+### Compile-Time Validation for Annotated Records
+
+The interface is checked directly by Java. For the annotation style, enable the
+JDK-only `com.jssr.processor.JssrComponentProcessor`, included in the same JSSR JAR.
+It checks that the annotated type is a public record with a public instance method
+`String render()` taking no arguments and declaring no checked exceptions. Nested
+records must also have public enclosing types.
+
+For Gradle, add the updated JSSR artifact to both configurations (`jssrVersion` must
+refer to a build containing this unreleased feature, not published `1.3.0`):
+
+```groovy
+dependencies {
+    implementation "io.github.lemadane:jssr:${jssrVersion}"
+    annotationProcessor "io.github.lemadane:jssr:${jssrVersion}"
+}
+```
+
+For direct `javac` builds, explicitly enable the processor from your newly built JAR:
+
+```bash
+javac -cp path/to/jssr.jar -processorpath path/to/jssr.jar \
+  -processor com.jssr.processor.JssrComponentProcessor Greeting.java
+```
+
+No third-party processor or runtime library is required. If processing is disabled,
+JSSR validates the annotation contract at registration or first render instead.
+
+## Component Registration: Choose One Setup
+
+**Unreleased:** automatic discovery is available in this repository's working
+source, but neither setup below is included in published version `1.3.0` yet.
+
+| Application | Configure once at startup |
+| --- | --- |
+| Java without Spring | Call `Jssr.registerPackage(Application.class)` before starting the server. |
+| Spring MVC, with or without Spring Boot | Put `@EnableJssr` on an application or configuration class. It also enables the MVC converter. |
+
+**Use one option, not both.** Your component records either implement `com.jssr.core.JssrComponent` or carry
+`@com.jssr.annotation.JssrComponent`. Neither style needs static registration blocks.
+`@EnableJssr` belongs on application configuration, not on individual records.
+Both options register public component records by their simple class names, so
+`Greeting` becomes `<Greeting />`. Discovery happens at startup, never per request.
+
+The non-Spring scanner and rendering core use only JDK APIs. The Spring option
+uses the Spring libraries already supplied by your application; Spring is optional.
+
+If you are using published `1.3.0`, keep explicit
+`JssrComponent.register("Greeting", Greeting.class)` calls in one application
+startup location. Its Spring MVC setup remains `@Import(JssrMvcConfig.class)`.
+
+## Automatic Registration Without Spring
+
+Use `com.jssr.core.Jssr` and call `registerPackage` once at startup, before starting your server.
+The existing `JssrComponent.registerPackage(...)` entry points remain supported:
+
+```java
+package com.example.app;
+
+import com.jssr.core.Jssr;
+
+public class Application {
+    public static void main(String[] args) {
+        Jssr.registerPackage(Application.class);
+        // Start your HTTP server here.
+    }
+}
+```
+
+This discovers public records using either declaration style in `com.example.app`
+and its subpackages. A record named `Greeting` becomes `<Greeting />`; no static
+registration blocks are needed on individual components. Discovery
+does not run constructors or static initializers and never runs during rendering.
+Both interpreted and precompiled rendering use the resulting registry.
+
+To scan a specific package with the thread context class loader:
+
+```java
+Jssr.registerPackage("com.example.components");
+```
+
+To scan several packages together or use a custom class loader:
+
+```java
+Jssr.registerPackages(Application.class.getClassLoader(),
+        "com.example.components", "com.example.shared");
+```
+
+Discovery uses only JDK APIs and supports classpath directories, ordinary JARs
+(including JARs without directory entries), and local manifest `Class-Path`
+dependencies. Use `@EnableJssr` for Spring Boot's nested executable JARs; arbitrary
+container class loaders and named-module layers are not supported by this scanner.
+Keep scan packages focused on application components; scanned classes must have
+their required runtime dependencies available.
+
+Repeated registration of the same classes is safe. Conflicting simple names fail
+before any discovered mappings are added; choose distinct record names or narrower
+packages. Existing explicit `register("Alias", Component.class)` calls still work.
+The registry is shared within the JVM, as with explicit registration. Use
+`Jssr.registeredComponent("Greeting")` and `Jssr.unregister("Greeting")` to inspect
+or remove either style. The existing `JssrComponent.REGISTRY` remains the legacy
+interface-only view for compatibility.
+
+---
+
 ## How to Use JSSR in a Spring Boot MVC Application
 
-### Step 1: Enable JSSR Spring MVC Auto-Configuration
+### Step 1: Enable Discovery and Spring MVC Rendering
 
-Import `JssrMvcConfig` into your main Spring Boot application class to automatically register `JssrConverter` into Spring MVC's converter chain:
+For Spring Boot, add `@EnableJssr` once to your application class. It enables the MVC converter and registers public component records in this package and its subpackages at startup:
 
 ```java
 package com.example.demo;
 
-import com.jssr.spring.JssrMvcConfig;
+import com.jssr.spring.EnableJssr;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.context.annotation.Import;
 
 @SpringBootApplication
-@Import(JssrMvcConfig.class)
+@EnableJssr
 public class Application {
 
     public static void main(String[] args) {
@@ -613,9 +771,14 @@ public class Application {
 }
 ```
 
+For Spring MVC without Spring Boot, put `@EnableJssr` on a Spring
+`@Configuration` class instead. It uses that class's package as the default scan
+root; your application still configures its usual Spring MVC infrastructure.
+Neither Spring setup needs a separate `registerPackage(...)` call.
+
 ### Step 2: Define UI Components as Java Records
 
-Every component is an immutable Java Record implementing `JssrComponent`. Implement the `template()` method returning a Java 17 multiline text block string:
+Components are immutable public Java records using either declaration style. This example uses the existing interface; implement `render()` to return a Java 17 multiline text block string:
 
 ```java
 package com.example.demo.components;
@@ -639,7 +802,7 @@ public record UserCard(String name, String role, boolean active) implements Jssr
 
 ### Step 3: Compose Components with Custom Tags
 
-Child component tags can be statically registered and composed directly inside parent component text blocks (both self-closing and paired tags):
+With `@EnableJssr`, component records are discovered once at startup. Use the record name as the tag, with no registration blocks in individual components (both self-closing and paired tags are supported):
 
 ```java
 package com.example.demo.components;
@@ -648,10 +811,6 @@ import com.jssr.core.JssrComponent;
 import java.util.List;
 
 public record UserList(List<UserCard> users) implements JssrComponent {
-    static {
-        JssrComponent.register("UserCard", UserCard.class);
-    }
-
     @Override
     public String render() {
         return """
@@ -663,6 +822,18 @@ public record UserList(List<UserCard> users) implements JssrComponent {
     }
 }
 ```
+
+For components outside the application package, configure discovery once with
+`@EnableJssr(basePackageClasses = {Application.class, SharedComponents.class})`
+or `@EnableJssr(basePackages = {"com.example.app", "com.example.shared"})`.
+Both declaration styles are discovered. Records need no Spring annotations and are not Spring beans. Duplicate tag names
+fail at startup instead of silently choosing a class. Discovery does not run on
+HTTP requests or instantiate records.
+
+This discovery feature uses the optional Spring integration; the core remains
+free of third-party runtime dependencies. Non-Spring applications can use the
+JDK-only package discovery described below.
+Existing `@Import(JssrMvcConfig.class)` and explicit custom tag aliases still work.
 
 ### Step 4: Return Components from Spring MVC Controllers
 

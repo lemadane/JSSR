@@ -114,6 +114,7 @@ if (providers.gradleProperty('centralRelease').isPresent()) {
 def testJavaVersion = providers.gradleProperty("testJavaVersion").getOrElse("17")
 
 tasks.named('test') {
+    systemProperty 'jssr.library.jar', tasks.named('jar', Jar).get().archiveFile.get().asFile.absolutePath
     dependsOn ':integration-tests:boot-jar:bootJar'
     javaLauncher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(Integer.parseInt(testJavaVersion))
