@@ -60,4 +60,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jmh-benchmark-report
-          path: build/reports/jmh/
+          path: build/results/jmh/
