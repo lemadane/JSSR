@@ -47,12 +47,12 @@ All Pull Requests (PRs) must meet the following criteria before approval:
 - **Explicit Type Escaping**: Use `SafeUrl`, `BooleanAttribute`, `HtmlAttribute`, or `RawHtml` for specialized contexts; never allow plain `String` to produce raw HTML or dynamic attributes.
 
 ### 2. Testing Requirements
-- Every new feature or bug fix MUST include corresponding unit tests in `src/test/java/com/jssr/core/`.
+- Every new feature or bug fix MUST include corresponding tests in the affected project. Core tests belong in `src/test/java`; example tests belong in that example’s `src/test/java`.
 - Security fixes MUST include regression test cases proving payload neutralization.
 - Run the full test suite locally against both Spring Boot 3.4.2 and Spring Boot 4.0.0 before submitting a PR:
   ```bash
-  ./gradlew test --rerun-tasks
-  ./gradlew test -PspringBootVersion=4.0.0 --rerun-tasks
+  ./gradlew check --rerun-tasks
+  ./gradlew check -PspringBootVersion=4.0.0 --rerun-tasks
   ```
 - All automated test matrix jobs across Java 17, 21, and 25 $\times$ Spring Boot 3.4.2 & 4.0.0 must pass in CI.
 
@@ -77,7 +77,7 @@ All Pull Requests (PRs) must meet the following criteria before approval:
 3. **Build and test**:
    ```bash
    ./gradlew build
-   ./gradlew test
+   ./gradlew check
    ```
 
 ## Component Discovery Changes
@@ -90,18 +90,19 @@ records or run their static initializers.
 Run the full regression suite after changing discovery:
 
 ```bash
-./gradlew test
+./gradlew check
 ```
 
 Relevant coverage includes `ComponentDiscoveryTest`, `StandaloneDiscoveryE2ETest`,
 `JssrComponentRegistrarTest`, `AutoRegistrationE2ETest`, and
-`RealBootJarIntegrationTest`, plus the todo demo tests. Preserve checks for public
+`RealBootJarIntegrationTest`, plus the todo, phone book, and standalone demo tests. Preserve checks for public
 records, recursive package discovery, duplicate names, repeated registration,
 class directories, JARs without directory entries, and custom class loaders.
 
-Keep [the setup guide](README.md#component-registration-choose-one-setup),
-[demo documentation](todo-app/README.md#component-registration), and the
-[unreleased changelog](CHANGELOG.md#unreleased) consistent. Do not describe
+Keep [the setup guide](README.md#component-registration-choose-one-setup), the
+[todo](todo-app/README.md#component-registration), [phone book](phonebook-app/README.md),
+and [standalone](standalone-app/README.md) documentation, and the
+[changelog](CHANGELOG.md) consistent. Do not describe
 unreleased discovery APIs as available in a previously published artifact.
 
 Both component declaration styles must share rendering and escaping behavior.
@@ -110,3 +111,22 @@ responses. `AnnotationComponentsTest` exercises parity; `AnnotationProcessorTest
 compiles consumer code against the packaged JAR, checking processor discovery and
 invalid contracts. Keep processor dependencies limited to JDK APIs and document that
 annotation users must enable processing for compile-time checks.
+
+## Example Applications and Formatting
+
+Keep the standalone example and its tests dependent only on JSSR and JDK APIs.
+`standalone-app:check` runs the plain-Java `e2eTest` task; the usual JUnit/TestNG `test`
+task is intentionally skipped. Keep repository substitution and HTTP behavior checks
+when changing its storage, routing, or rendering boundaries.
+
+The Spring examples use their own Boot 3.4.2 dependencies. The `springBootVersion`
+property changes the library and executable-JAR integration fixture, not those demos.
+
+In the standalone templates, place HTML attributes on separate lines and preserve
+whitespace-sensitive values such as textarea content. Internal declarations use package
+visibility by project preference; do not reintroduce `private` there during formatting.
+This convention is specific to the example, not a core-library access policy.
+
+Do not commit generated outputs: `build/` and `builds/` directories are ignored at all
+levels. Keep example READMEs, the root example table, and the changelog in
+sync when adding or changing run commands or startup registration.

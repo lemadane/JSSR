@@ -1,9 +1,15 @@
 package com.jssr.demo.todo;
 
-import com.jssr.core.JssrComponent;
 import java.util.List;
 
-public record TodoPage(List<Todo> todos, long totalCount, long completedCount, String query) implements JssrComponent {
+import com.jssr.core.JssrComponent;
+
+public record TodoPage(
+  List<Todo> todos,
+  long totalCount,
+  long completedCount,
+  String query)
+  implements JssrComponent {
 
     @Override
     public String render() {
@@ -155,7 +161,10 @@ public record TodoPage(List<Todo> todos, long totalCount, long completedCount, S
                 <main>
                     <section class="card">
                         <h1>Todo Demo</h1>
-                        <p class="subtitle">Spring MVC + JSSR record components.</p>
+                        <p 
+                          class="subtitle">
+                          Spring MVC + JSSR record components.
+                        </p>
                         <p class="stats">Completed: ${completedCount} / ${totalCount}</p>
 
                         <TodoForm query="${query}" />

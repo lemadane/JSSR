@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - Pending publication
+
 ### Added
 
+- Java-only `standalone-app` notes web example using the JDK HTTP server, annotated
+  components, one startup discovery call, and JDK-only HTTP tests, without Spring.
+- Runnable Spring Boot `phonebook-app` example using annotated record components,
+  contact search and CRUD, input validation, and HTTP end-to-end tests.
 - Annotation-based public record components via `com.jssr.annotation.JssrComponent`,
   alongside the existing `com.jssr.core.JssrComponent` interface. Both styles work with
   discovery, interpreted/precompiled rendering, nested tags, and Spring MVC responses.
@@ -29,6 +35,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Standalone notes app now separates composition, server lifecycle, routing, HTTP
+  adaptation, note rules, storage, form decoding, responses, and static resources.
+  Storage and rendering are injected; tests exercise replacement repositories,
+  renderers, and additional routes.
+- Reformatted standalone sources, templates, tests, CSS, and Gradle configuration;
+  explicit internal declarations use package visibility instead of `private`.
+- Added `builds/` to the repository ignore rules alongside `build/`, at every level.
+- Updated example comparisons, full-suite check commands, architecture explanations,
+  and cross-links across the documentation.
 - Todo demo components now rely on one `@EnableJssr` declaration at application startup
   instead of individual static registration blocks.
 - Documented the two startup options and their availability separately from published

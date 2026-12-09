@@ -20,6 +20,22 @@ Native VS Code extension for **JSSR (Java Server-Side Rendering)**. Provides aut
 
 ---
 
+## Component Styles and Example Templates
+
+Text-block highlighting applies to both interface-based components and the 1.4.0
+`@com.jssr.annotation.JssrComponent` records. See the [phone book](../../phonebook-app/README.md)
+and [Java-only notes app](../../standalone-app/README.md) for annotated examples.
+The declaration annotation does not register a package: use `@EnableJssr` once for
+Spring, or `Jssr.registerPackage(...)` once for a non-Spring application.
+
+The current `jssr-comp` snippet still emits the older `template()` method. Change it
+to `public String render()` for the current component contract. For annotation-style
+records, also replace `implements JssrComponent` with `@JssrComponent`, import it from
+`com.jssr.annotation`, and remove `@Override` from `render()`.
+
+The standalone example uses one HTML attribute per line. The formatter's output may
+differ from that layout; review formatting changes and preserve textarea content.
+
 ## Installation Options
 
 ### Option 1: Direct Local Installation (Quickest)
@@ -52,4 +68,4 @@ code --install-extension jssr-vscode-1.0.0.vsix
 
 ## License
 
-[MIT](LICENSE)
+[MIT](../../LICENSE)

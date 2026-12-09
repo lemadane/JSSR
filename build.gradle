@@ -6,7 +6,7 @@ plugins {
 }
 
 group = 'io.github.lemadane'
-version = (project.hasProperty('version') && !'unspecified'.equals(project.property('version'))) ? project.property('version') : '1.3.0'
+version = (project.hasProperty('version') && !'unspecified'.equals(project.property('version'))) ? project.property('version') : '1.4.0'
 
 ext {
     bootVersion = project.hasProperty('springBootVersion') ? project.property('springBootVersion') : '3.4.2'

@@ -37,6 +37,33 @@ Traditional Java web development forces developers into a hard choice between tr
 
 ---
 
+## Example Applications
+
+All examples use the local JSSR project and keep data in memory. State resets on restart.
+The discovery and annotation APIs shown here are part of the `1.4.0` source build.
+Publication is pending; these APIs are not part of the `1.3.0` artifact.
+
+| Example | Server | Component style | Startup registration | Default URL |
+| --- | --- | --- | --- | --- |
+| [Todo](todo-app/README.md) | Spring Boot | `implements JssrComponent` | One `@EnableJssr` | http://localhost:8080/todos |
+| [Phone book](phonebook-app/README.md) | Spring Boot | `@JssrComponent` | One `@EnableJssr` | http://localhost:8081 |
+| [Little Notes](standalone-app/README.md) | JDK HTTP server | `@JssrComponent` | One `Jssr.registerPackage(...)` call | http://localhost:8082 |
+
+The Spring examples use Spring Boot dependencies. Little Notes uses only JSSR and
+JDK APIs, including for its tests. None of these examples adds dependencies to the core.
+
+## Java-only Web Demo (`@JssrComponent`, no Spring)
+
+The [standalone-app](standalone-app/README.md) example is a notes web app built with the JDK HTTP server and annotated JSSR records. It uses one `Jssr.registerPackage(NotesApplication.class)` call at startup, without `@EnableJssr` or Spring. Its only application dependency is JSSR.
+
+Run `./gradlew :standalone-app:run` and open http://localhost:8082. Add, search, and delete notes stored in memory. Run its JDK-only HTTP tests with `./gradlew :standalone-app:check`. This example uses the local project's 1.4.0 annotation support.
+
+## Phone Book Demo (Spring Boot + `@JssrComponent`)
+
+The [phonebook-app](phonebook-app/README.md) example uses annotated records for every UI component, with one `@EnableJssr` declaration at startup. It supports contact search, add, edit, and delete with ordinary HTML forms and in-memory storage.
+
+Run `./gradlew :phonebook-app:bootRun` and open http://localhost:8081. Run its HTTP end-to-end tests with `./gradlew :phonebook-app:test`. This example uses the local JSSR project, including the 1.4.0 annotation support.
+
 ## Todo App Demo (Spring MVC + JSSR Components)
 
 This repository includes a runnable demo subproject at `todo-app` that showcases React-like server component composition using JSSR record components.
@@ -125,6 +152,7 @@ Current demo integration coverage includes:
 - Page load smoke test
 - Add + toggle flow test
 - Add + delete flow test
+- Partial list and statistics endpoint rendering
 
 ### Key Demo Files
 
@@ -518,7 +546,10 @@ Because JSSR components are Java Records, they are **immutable and stateless**. 
 
 ## Installing from Maven Central
 
-Use `io.github.lemadane:jssr:1.3.0` with Java 17 or newer.
+The current source version is `1.4.0`, for Java 17 or newer. Publication to Maven
+Central, GitHub Packages, and JitPack is pending. The coordinates below target that
+release; until it is published, use the repository examples or install the artifact
+locally with `./gradlew publishToMavenLocal` and add `mavenLocal()` to your repositories.
 
 ### Gradle (Groovy)
 
@@ -528,7 +559,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.lemadane:jssr:1.3.0'
+    implementation 'io.github.lemadane:jssr:1.4.0'
 }
 ```
 
@@ -538,7 +569,7 @@ dependencies {
 <dependency>
     <groupId>io.github.lemadane</groupId>
     <artifactId>jssr</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 ```
 
@@ -547,13 +578,13 @@ dependencies {
 Add `maven { url 'https://jitpack.io' }` to your Gradle repositories and use:
 
 ```groovy
-implementation 'com.github.lemadane:JSSR:v1.3.0'
+implementation 'com.github.lemadane:JSSR:v1.4.0'
 ```
 
 ### GitHub Packages
 
 The package uses the same coordinates as Maven Central:
-`io.github.lemadane:jssr:1.3.0`. Add the authenticated repository:
+`io.github.lemadane:jssr:1.4.0`. Add the authenticated repository:
 
 ```groovy
 repositories {
@@ -578,7 +609,7 @@ Local publishing uses `mavenCentralUsername` and `mavenCentralPassword` from
 
 ```bash
 ./gradlew test
-./gradlew -PcentralRelease publishAndReleaseToMavenCentral -Pversion=1.3.0
+./gradlew -PcentralRelease publishAndReleaseToMavenCentral -Pversion=1.4.0
 ```
 
 The GitHub tag workflow publishes to GitHub Packages, requests a JitPack build,
@@ -591,9 +622,9 @@ are immutable; do not publish the same version both locally and through CI.
 
 ## Component Declaration: Interface or Annotation
 
-**Unreleased:** both declaration styles below are supported by the working source.
-Annotation-based components and automatic discovery are not available in published
-version `1.3.0` yet. Existing interface components continue to work unchanged.
+**Since 1.4.0:** both declaration styles below are supported. Publication of 1.4.0
+is pending; annotation-based components and automatic discovery are absent from
+version `1.3.0`. Existing interface components continue to work unchanged.
 
 Choose either style for each public record. They can be mixed in the same application
 and nested inside each other through custom tags or component-valued properties.
@@ -651,13 +682,13 @@ It checks that the annotated type is a public record with a public instance meth
 `String render()` taking no arguments and declaring no checked exceptions. Nested
 records must also have public enclosing types.
 
-For Gradle, add the updated JSSR artifact to both configurations (`jssrVersion` must
-refer to a build containing this unreleased feature, not published `1.3.0`):
+For Gradle, add JSSR 1.4.0 to both configurations (use a locally installed build
+until publication):
 
 ```groovy
 dependencies {
-    implementation "io.github.lemadane:jssr:${jssrVersion}"
-    annotationProcessor "io.github.lemadane:jssr:${jssrVersion}"
+    implementation 'io.github.lemadane:jssr:1.4.0'
+    annotationProcessor 'io.github.lemadane:jssr:1.4.0'
 }
 ```
 
@@ -673,8 +704,8 @@ JSSR validates the annotation contract at registration or first render instead.
 
 ## Component Registration: Choose One Setup
 
-**Unreleased:** automatic discovery is available in this repository's working
-source, but neither setup below is included in published version `1.3.0` yet.
+**Since 1.4.0:** automatic discovery supports both setups below. Publication is
+pending; neither setup is included in version `1.3.0`.
 
 | Application | Configure once at startup |
 | --- | --- |
@@ -1160,22 +1191,35 @@ Reload VS Code to enable instant HTML/JSX syntax highlighting and snippets for J
 
 ## Running Tests
 
-Run unit, parser fuzz testing, packaging isolation, executable JAR verification, and Spring Boot E2E integration tests:
+Run the library unit, parser, packaging, discovery, and executable-JAR integration tests, plus all three example applications:
 
 ```bash
-# Run full test suite
-./gradlew test
+# Run all verification tasks, forcing fresh execution
+./gradlew check --rerun-tasks
 
-# Run JMH microbenchmark throughput suite
+# Verify the library and integration fixture with Spring Boot 4.0.0
+./gradlew check -PspringBootVersion=4.0.0 --rerun-tasks
+
+# Run individual example checks
+./gradlew :todo-app:test :phonebook-app:test :standalone-app:check
+
+# Run performance benchmarks separately
 ./gradlew jmh
-
-# Verify test suite under Spring Boot 4.0.0+
-./gradlew test -PspringBootVersion=4.0.0
 ```
+
+`standalone-app:check` runs the plain-Java `e2eTest` executable. Its standard Gradle
+`test` task is intentionally skipped because it does not use JUnit or TestNG.
+The executable runs three HTTP scenarios against each of two repositories, plus
+repository contracts, service rules, renderer substitution, and route-extension checks.
+
+The default-configuration run on 2026-12-10 passed 246 library tests, four todo tests,
+four phone book tests, and all standalone checks. This is a recorded result, not
+an assertion that every Java/Spring version in the CI matrix was run locally.
+The `springBootVersion` property configures the library and integration fixture;
+the todo and phone book examples currently use their own Spring Boot 3.4.2 dependencies.
 
 ---
 
 ## License
 
-This project is licensed under the [MIT License](file:///home/lem/Projects/java/JSSR/LICENSE).
-
+This project is licensed under the [MIT License](LICENSE).

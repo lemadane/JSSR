@@ -1,0 +1,42 @@
+plugins {
+    id 'application'
+}
+
+group = 'com.jssr.demo'
+version = '1.0.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+dependencies {
+    implementation project(':')
+    annotationProcessor project(':')
+}
+
+application {
+    mainClass = 'com.jssr.demo.standalone.NotesApplication'
+}
+
+tasks.register('e2eTest', JavaExec) {
+    description = 'Run HTTP end-to-end tests using only the JDK.'
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.jssr.demo.standalone.NotesE2ETest'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('e2eTest')
+}
+
+// Tests are a plain Java executable rather than JUnit/TestNG classes.
+tasks.named('test') {
+    dependsOn tasks.named('e2eTest')
+    enabled = false
+}

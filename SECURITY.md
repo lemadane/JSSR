@@ -30,7 +30,7 @@ JSSR is designed for internet-facing, security-critical Java applications. It en
 
 ### 2. Trusted Escape Hatches (`RawHtml` & `JssrComponent`)
 - `RawHtml` explicitly marks trusted pre-formatted HTML that should not be re-escaped.
-- Nested `JssrComponent` records render their structured templates directly without double-escaping.
+- Nested component records render their structured templates directly without double-escaping. In the 1.4.0 source build (pending publication), this includes both `implements com.jssr.core.JssrComponent` and `@com.jssr.annotation.JssrComponent`; both use the same escaping rules.
 
 ### 3. Comprehensive URL & Multi-Candidate Attribute Protection (`SafeUrl`, `SafeSrcSet`, `SafeUrlList`)
 - **Single URL Attributes (`href`, `src`, `action`, `formaction`, `poster`, `data`, `codebase`, etc.)**: Strictly require `SafeUrl` typed fields; raw `String` properties throw an `IllegalArgumentException`. `SafeUrl` validates schemes against an allowlist (`http:`, `https:`, `mailto:`, `tel:`, relative paths, `#`, `?`). Dangerous schemes (e.g. `javascript:`, `vbscript:`, `data:`) are sanitized to `about:blank`.
@@ -54,6 +54,15 @@ JSSR is designed for internet-facing, security-critical Java applications. It en
 
 ---
 
+## Example Application Scope
+
+The [phone book](phonebook-app/README.md) and [standalone notes](standalone-app/README.md)
+examples demonstrate HTML rendering and form handling with in-memory data. They bind
+to loopback by default and do not implement authentication, authorization, or CSRF
+protection. JSSR's output escaping does not provide those application-level controls.
+The standalone server also limits URL-encoded form bodies to 8 KiB and note text to
+500 characters. See each example's README for validation and test coverage.
+
 ## Vulnerability Reporting Guidelines
 
 If you discover a security vulnerability in JSSR, please do **NOT** open a public issue.
@@ -61,7 +70,7 @@ If you discover a security vulnerability in JSSR, please do **NOT** open a publi
 ### Private Disclosure Process
 
 1. **Submit via GitHub Private Vulnerability Reporting**:
-   Navigate to the [Security Tab](../../security/advisories/new) of the repository and click **Report a vulnerability**.
+   Navigate to the [Security Tab](https://github.com/lemadane/JSSR/security/advisories/new) of the repository and click **Report a vulnerability**.
 2. **Alternative Email Contact**:
    If private reporting is unavailable, send details to `security@jssr.dev` with encrypted payload (if available).
 
