@@ -54,7 +54,13 @@ jobs:
         run: chmod +x gradlew
 
       - name: Execute JMH Benchmark Suite
-        run: ./gradlew jmh --no-configuration-cache --info
+        run: |
+          set -o pipefail
+          ./gradlew jmh --no-configuration-cache --info | tee "$RUNNER_TEMP/jmh.log"
+          if grep -q '<failure>' "$RUNNER_TEMP/jmh.log"; then
+            echo "::error::A JMH benchmark failed"
+            exit 1
+          fi
 
       - name: Upload JMH Benchmark Reports
         uses: actions/upload-artifact@v4

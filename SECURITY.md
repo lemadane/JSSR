@@ -30,7 +30,7 @@ JSSR is designed for internet-facing, security-critical Java applications. It en
 
 ### 2. Trusted Escape Hatches (`RawHtml` & `JssrComponent`)
 - `RawHtml` explicitly marks trusted pre-formatted HTML that should not be re-escaped.
-- Nested component records render their structured templates directly without double-escaping. In the 1.4.0 source build (pending publication), this includes both `implements com.jssr.core.JssrComponent` and `@com.jssr.annotation.JssrComponent`; both use the same escaping rules.
+- Nested component records render their structured templates directly without double-escaping. In the 1.4.0 release, this includes both `implements com.jssr.core.JssrComponent` and `@com.jssr.annotation.JssrComponent`; both use the same escaping rules.
 
 ### 3. Comprehensive URL & Multi-Candidate Attribute Protection (`SafeUrl`, `SafeSrcSet`, `SafeUrlList`)
 - **Single URL Attributes (`href`, `src`, `action`, `formaction`, `poster`, `data`, `codebase`, etc.)**: Strictly require `SafeUrl` typed fields; raw `String` properties throw an `IllegalArgumentException`. `SafeUrl` validates schemes against an allowlist (`http:`, `https:`, `mailto:`, `tel:`, relative paths, `#`, `?`). Dangerous schemes (e.g. `javascript:`, `vbscript:`, `data:`) are sanitized to `about:blank`.

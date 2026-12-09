@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Converted remaining JMH control-flow templates to brace syntax and made CI fail
+  when JMH reports an individual benchmark failure despite a successful Gradle task.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added

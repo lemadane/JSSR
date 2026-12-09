@@ -41,7 +41,7 @@ Traditional Java web development forces developers into a hard choice between tr
 
 All examples use the local JSSR project and keep data in memory. State resets on restart.
 The discovery and annotation APIs shown here are part of the `1.4.0` source build.
-Publication is pending; these APIs are not part of the `1.3.0` artifact.
+Version `1.4.0` is published; these APIs are not part of the `1.3.0` artifact.
 
 | Example | Server | Component style | Startup registration | Default URL |
 | --- | --- | --- | --- | --- |
@@ -546,10 +546,13 @@ Because JSSR components are Java Records, they are **immutable and stateless**. 
 
 ## Installing from Maven Central
 
-The current source version is `1.4.0`, for Java 17 or newer. Publication to Maven
-Central, GitHub Packages, and JitPack is pending. The coordinates below target that
-release; until it is published, use the repository examples or install the artifact
-locally with `./gradlew publishToMavenLocal` and add `mavenLocal()` to your repositories.
+Version `1.4.0` is available for Java 17 or newer on
+[Maven Central](https://repo.maven.apache.org/maven2/io/github/lemadane/jssr/1.4.0/),
+[GitHub Packages](https://github.com/lemadane/JSSR/packages), and
+[JitPack](https://jitpack.io/#lemadane/JSSR/v1.4.0).
+The [GitHub release](https://github.com/lemadane/JSSR/releases/tag/v1.4.0) includes downloadable JARs.
+To test local changes, run `./gradlew publishToMavenLocal` and add `mavenLocal()`
+to the consuming project's repositories.
 
 ### Gradle (Groovy)
 
@@ -622,9 +625,8 @@ are immutable; do not publish the same version both locally and through CI.
 
 ## Component Declaration: Interface or Annotation
 
-**Since 1.4.0:** both declaration styles below are supported. Publication of 1.4.0
-is pending; annotation-based components and automatic discovery are absent from
-version `1.3.0`. Existing interface components continue to work unchanged.
+**Since 1.4.0:** both declaration styles below are supported. Annotation-based
+components and automatic discovery are absent from version `1.3.0`. Existing interface components continue to work unchanged.
 
 Choose either style for each public record. They can be mixed in the same application
 and nested inside each other through custom tags or component-valued properties.
@@ -682,8 +684,7 @@ It checks that the annotated type is a public record with a public instance meth
 `String render()` taking no arguments and declaring no checked exceptions. Nested
 records must also have public enclosing types.
 
-For Gradle, add JSSR 1.4.0 to both configurations (use a locally installed build
-until publication):
+For Gradle, add JSSR 1.4.0 to both configurations:
 
 ```groovy
 dependencies {
@@ -704,8 +705,8 @@ JSSR validates the annotation contract at registration or first render instead.
 
 ## Component Registration: Choose One Setup
 
-**Since 1.4.0:** automatic discovery supports both setups below. Publication is
-pending; neither setup is included in version `1.3.0`.
+**Since 1.4.0:** automatic discovery supports both setups below. Neither setup
+is included in version `1.3.0`.
 
 | Application | Configure once at startup |
 | --- | --- |

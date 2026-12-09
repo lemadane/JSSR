@@ -39,7 +39,13 @@ jobs:
         run: ./gradlew check -PspringBootVersion=4.0.0 -Pversion=${TAG_VERSION} --info
 
       - name: Run JMH Release Benchmark Suite
-        run: ./gradlew jmh --no-configuration-cache -Pversion=${TAG_VERSION} --info
+        run: |
+          set -o pipefail
+          ./gradlew jmh --no-configuration-cache -Pversion=${TAG_VERSION} --info | tee "$RUNNER_TEMP/jmh.log"
+          if grep -q '<failure>' "$RUNNER_TEMP/jmh.log"; then
+            echo "::error::A JMH benchmark failed"
+            exit 1
+          fi
 
       - name: Check whether Maven Central version already exists
         id: central

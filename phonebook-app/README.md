@@ -46,7 +46,7 @@ public record ContactList(List<Contact> contacts) {
 
 The component tree is `PhoneBookPage` → `ContactList` → `ContactRow`, with `ContactForm` interpolated directly into the page. `Contact` is an ordinary data record. Dynamic links and form actions use `SafeUrl`; user text is escaped by JSSR.
 
-The demo uses `implementation project(':')` and `annotationProcessor project(':')` to use this checkout's JSSR implementation and validate component declarations at compile time. These annotation features are included in the 1.4.0 source build, pending publication, and are not available in the 1.3.0 artifact. Spring Boot supplies the web server; no dependencies were added to the JSSR core.
+The demo uses `implementation project(':')` and `annotationProcessor project(':')` to use this checkout's JSSR implementation and validate component declarations at compile time. These annotation features are included in the 1.4.0 release and are not available in the 1.3.0 artifact. Spring Boot supplies the web server; no dependencies were added to the JSSR core.
 
 ## Tests
 

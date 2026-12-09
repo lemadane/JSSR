@@ -18,11 +18,11 @@ public class ControlFlowBenchmark {
             return """
                 <div class="user-card">
                     <h3>${name}</h3>
-                    @if (active)
+                    @if (active) {
                         <span class="badge active">Online</span>
-                    @else
+                    } @else {
                         <span class="badge inactive">Offline</span>
-                    @end
+                    }
                     <p>Role: ${role}</p>
                 </div>
                 """;

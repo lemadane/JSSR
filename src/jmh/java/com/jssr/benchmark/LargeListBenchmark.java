@@ -28,9 +28,9 @@ public class LargeListBenchmark {
                 <table>
                     <thead><tr><th>ID</th><th>Name</th><th>Email</th></tr></thead>
                     <tbody>
-                        @for (row : rows)
+                        @for (row : rows) {
                             ${row}
-                        @end
+                        }
                     </tbody>
                 </table>
                 """;

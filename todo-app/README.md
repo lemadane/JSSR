@@ -39,7 +39,7 @@ blocks. Do not also call `JssrComponent.registerPackage(...)` in this Spring dem
 
 For applications without Spring, use the one-time startup call instead; see
 [component registration options](../README.md#component-registration-choose-one-setup).
-Publication of 1.4.0 is pending. Neither discovery option is included in the `1.3.0` artifact.
+Version 1.4.0 is published. Neither discovery option is included in the `1.3.0` artifact.
 
 The demo currently uses interface-based records. Annotated records using
 `com.jssr.annotation.JssrComponent` can be mixed into the same component tree and

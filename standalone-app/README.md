@@ -56,7 +56,7 @@ public record NoteCard(Note note) {
 
 The page uses nested `<NoteCard note="${note}" />` tags. `NotesApplication` injects `Jssr::render` into `NotesController`. The controller builds a `NotesPage` and invokes that renderer; `HttpResponses` writes the result as UTF-8. User text is escaped automatically, and dynamic form actions use `SafeUrl`.
 
-The Gradle annotation processor validates component declarations at compile time. This example uses the local JSSR 1.4.0 project, pending publication; annotation support is not included in version 1.3.0. JSSR's optional Spring integration is not loaded, and the runtime classpath contains only this app and JSSR.
+The Gradle annotation processor validates component declarations at compile time. This example uses the local JSSR 1.4.0 project; annotation support is not included in version 1.3.0. JSSR's optional Spring integration is not loaded, and the runtime classpath contains only this app and JSSR.
 
 ## Tests
 
