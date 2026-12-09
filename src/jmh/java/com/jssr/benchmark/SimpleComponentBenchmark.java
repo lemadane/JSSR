@@ -1,5 +1,6 @@
 package com.jssr.benchmark;
 
+import com.jssr.core.Jssr;
 import com.jssr.core.JssrComponent;
 import com.jssr.core.compiler.JssrPrecompiler;
 import org.openjdk.jmh.annotations.*;
@@ -13,7 +14,7 @@ public class SimpleComponentBenchmark {
 
     public record SimpleUser(String name, String role) implements JssrComponent {
         @Override
-        public String template() {
+        public String render() {
             return "<article><h2>${name}</h2><p>${role}</p></article>";
         }
     }
@@ -28,7 +29,7 @@ public class SimpleComponentBenchmark {
 
     @Benchmark
     public String renderInterpreted() {
-        return user.render();
+        return Jssr.render(user);
     }
 
     @Benchmark

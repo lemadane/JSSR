@@ -1,5 +1,6 @@
 package com.jssr.benchmark;
 
+import com.jssr.core.Jssr;
 import com.jssr.core.JssrComponent;
 import com.jssr.core.compiler.JssrPrecompiler;
 import org.openjdk.jmh.annotations.*;
@@ -13,7 +14,7 @@ public class ControlFlowBenchmark {
 
     public record UserStatusCard(String name, boolean active, String role) implements JssrComponent {
         @Override
-        public String template() {
+        public String render() {
             return """
                 <div class="user-card">
                     <h3>${name}</h3>
@@ -38,7 +39,7 @@ public class ControlFlowBenchmark {
 
     @Benchmark
     public String renderInterpreted() {
-        return card.render();
+        return Jssr.render(card);
     }
 
     @Benchmark

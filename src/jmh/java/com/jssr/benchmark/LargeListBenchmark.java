@@ -1,5 +1,6 @@
 package com.jssr.benchmark;
 
+import com.jssr.core.Jssr;
 import com.jssr.core.JssrComponent;
 import com.jssr.core.compiler.JssrPrecompiler;
 import org.openjdk.jmh.annotations.*;
@@ -15,14 +16,14 @@ public class LargeListBenchmark {
 
     public record UserItem(long id, String name, String email) implements JssrComponent {
         @Override
-        public String template() {
+        public String render() {
             return "<tr><td>${id}</td><td>${name}</td><td>${email}</td></tr>";
         }
     }
 
     public record UserTable(List<UserItem> rows) implements JssrComponent {
         @Override
-        public String template() {
+        public String render() {
             return """
                 <table>
                     <thead><tr><th>ID</th><th>Name</th><th>Email</th></tr></thead>
@@ -51,7 +52,7 @@ public class LargeListBenchmark {
 
     @Benchmark
     public String render100RowsInterpreted() {
-        return table100.render();
+        return Jssr.render(table100);
     }
 
     @Benchmark

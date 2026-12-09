@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.4.0] - Pending publication
+## [1.4.0] - 2026-12-10
 
 ### Added
 
@@ -35,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Updated JMH benchmarks to the current `render()` component contract and facade;
+  release verification now runs all project checks, including standalone HTTP tests.
 - Standalone notes app now separates composition, server lifecycle, routing, HTTP
   adaptation, note rules, storage, form decoding, responses, and static resources.
   Storage and rendering are injected; tests exercise replacement repositories,
