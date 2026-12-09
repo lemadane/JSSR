@@ -1,7 +1,6 @@
 package com.jssr.core.compiler;
 
 import com.jssr.core.JssrComponent;
-import java.lang.reflect.RecordComponent;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;

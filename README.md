@@ -982,14 +982,6 @@ Run unit, parser fuzz testing, packaging isolation, executable JAR verification,
 
 ---
 
-**Credits & Attibution**
-
-- Concept and Designed By: Lemuel Adane
-- Coded By: Google Antigravity
-- Product Testd and QA: OpenAI Codex
-
----
-
 ## License
 
 This project is licensed under the [MIT License](file:///home/lem/Projects/java/JSSR/LICENSE).

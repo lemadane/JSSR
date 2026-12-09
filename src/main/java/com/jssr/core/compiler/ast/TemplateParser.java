@@ -30,10 +30,10 @@ public final class TemplateParser {
         if (template == null || template.isEmpty()) {
             return Collections.emptyList();
         }
-        return parseBlock(template, 0, template.length(), 0);
+        return parseBlock(template, 0, template.length(), 0, 0);
     }
 
-    private static List<TemplateNode> parseBlock(String s, int start, int end, int loopDepth) {
+    private static List<TemplateNode> parseBlock(String s, int start, int end, int loopDepth, int switchDepth) {
         List<TemplateNode> nodes = new ArrayList<>();
         int i = start;
 
@@ -198,13 +198,13 @@ public final class TemplateParser {
                     i += 2;
                 }
             } else if (s.startsWith("@if", i) && isWordBoundary(s, i + 3)) {
-                i = parseIfDirective(s, i, end, nodes, loopDepth);
+                i = parseIfDirective(s, i, end, nodes, loopDepth, switchDepth);
             } else if (s.startsWith("@for", i) && isWordBoundary(s, i + 4)) {
-                i = parseForDirective(s, i, end, nodes, loopDepth);
+                i = parseForDirective(s, i, end, nodes, loopDepth, switchDepth);
             } else if (s.startsWith("@switch", i) && isWordBoundary(s, i + 7)) {
-                i = parseSwitchDirective(s, i, end, nodes, loopDepth);
+                i = parseSwitchDirective(s, i, end, nodes, loopDepth, switchDepth);
             } else if (s.startsWith("@try", i) && isWordBoundary(s, i + 4)) {
-                i = parseTryDirective(s, i, end, nodes, loopDepth);
+                i = parseTryDirective(s, i, end, nodes, loopDepth, switchDepth);
             } else if (s.startsWith("@throw", i) && isWordBoundary(s, i + 6)) {
                 int openParen = s.indexOf('(', i + 6);
                 int closeParen = findMatchingParen(s, openParen);
@@ -224,8 +224,8 @@ public final class TemplateParser {
                 nodes.add(new TemplateNode.ContinueNode());
                 i += 9;
             } else if (s.startsWith("@break", i) && isWordBoundary(s, i + 6)) {
-                if (loopDepth == 0) {
-                    throw new IllegalArgumentException("JSSR template parse error: @break directive may only be used inside a @for loop.");
+                if (loopDepth == 0 && switchDepth == 0) {
+                    throw new IllegalArgumentException("JSSR template parse error: @break directive may only be used inside a @for loop or @switch block.");
                 }
                 nodes.add(new TemplateNode.BreakNode());
                 i += 6;
@@ -309,7 +309,7 @@ public final class TemplateParser {
         return -1;
     }
 
-    private static int parseIfDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth) {
+    private static int parseIfDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth, int switchDepth) {
         int openParen = s.indexOf('(', pos);
         int closeParen = findMatchingParen(s, openParen);
         if (openParen == -1 || closeParen == -1 || closeParen >= limit) {
@@ -330,7 +330,7 @@ public final class TemplateParser {
             return pos + 3;
         }
 
-        List<TemplateNode> thenNodes = parseBlock(s, openBrace + 1, closeBrace, loopDepth);
+        List<TemplateNode> thenNodes = parseBlock(s, openBrace + 1, closeBrace, loopDepth, switchDepth);
 
         int curr = closeBrace + 1;
         List<TemplateNode> elseNodes = Collections.emptyList();
@@ -338,14 +338,14 @@ public final class TemplateParser {
         int nextToken = findNextNonWhitespace(s, curr);
         if (nextToken != -1 && nextToken < limit && s.startsWith("@elseif", nextToken) && isWordBoundary(s, nextToken + 7)) {
             List<TemplateNode> elseifNodes = new ArrayList<>();
-            curr = parseIfDirective(s, nextToken, limit, elseifNodes, loopDepth);
+            curr = parseIfDirective(s, nextToken, limit, elseifNodes, loopDepth, switchDepth);
             elseNodes = elseifNodes;
         } else if (nextToken != -1 && nextToken < limit && s.startsWith("@else", nextToken) && isWordBoundary(s, nextToken + 5)) {
             int elseOpenBrace = findNextChar(s, nextToken + 5, '{');
             if (elseOpenBrace != -1 && elseOpenBrace < limit) {
                 int elseCloseBrace = findMatchingBrace(s, elseOpenBrace);
                 if (elseCloseBrace != -1 && elseCloseBrace <= limit) {
-                    elseNodes = parseBlock(s, elseOpenBrace + 1, elseCloseBrace, loopDepth);
+                    elseNodes = parseBlock(s, elseOpenBrace + 1, elseCloseBrace, loopDepth, switchDepth);
                     curr = elseCloseBrace + 1;
                 }
             }
@@ -355,7 +355,7 @@ public final class TemplateParser {
         return curr;
     }
 
-    private static int parseForDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth) {
+    private static int parseForDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth, int switchDepth) {
         int openParen = s.indexOf('(', pos);
         int closeParen = findMatchingParen(s, openParen);
         if (openParen == -1 || closeParen == -1 || closeParen >= limit) {
@@ -392,7 +392,7 @@ public final class TemplateParser {
             return pos + 4;
         }
 
-        List<TemplateNode> bodyNodes = parseBlock(s, openBrace + 1, closeBrace, loopDepth + 1);
+        List<TemplateNode> bodyNodes = parseBlock(s, openBrace + 1, closeBrace, loopDepth + 1, switchDepth);
         List<TemplateNode> elseNodes = Collections.emptyList();
         int curr = closeBrace + 1;
 
@@ -402,7 +402,7 @@ public final class TemplateParser {
             if (elseOpenBrace != -1 && elseOpenBrace < limit) {
                 int elseCloseBrace = findMatchingBrace(s, elseOpenBrace);
                 if (elseCloseBrace != -1 && elseCloseBrace <= limit) {
-                    elseNodes = parseBlock(s, elseOpenBrace + 1, elseCloseBrace, loopDepth);
+                    elseNodes = parseBlock(s, elseOpenBrace + 1, elseCloseBrace, loopDepth, switchDepth);
                     curr = elseCloseBrace + 1;
                 }
             }
@@ -412,7 +412,7 @@ public final class TemplateParser {
         return curr;
     }
 
-    private static int parseTryDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth) {
+    private static int parseTryDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth, int switchDepth) {
         int openBrace = findNextChar(s, pos + 4, '{');
         if (openBrace == -1 || openBrace >= limit) {
             nodes.add(new TemplateNode.StaticTextNode("@try"));
@@ -425,7 +425,7 @@ public final class TemplateParser {
             return pos + 4;
         }
 
-        List<TemplateNode> tryNodes = parseBlock(s, openBrace + 1, closeBrace, loopDepth);
+        List<TemplateNode> tryNodes = parseBlock(s, openBrace + 1, closeBrace, loopDepth, switchDepth);
         String catchVar = "err";
         List<TemplateNode> catchNodes = Collections.emptyList();
         List<TemplateNode> finallyNodes = Collections.emptyList();
@@ -450,7 +450,7 @@ public final class TemplateParser {
                 if (catchOpenBrace != -1 && catchOpenBrace < limit) {
                     int catchCloseBrace = findMatchingBrace(s, catchOpenBrace);
                     if (catchCloseBrace != -1 && catchCloseBrace <= limit) {
-                        catchNodes = parseBlock(s, catchOpenBrace + 1, catchCloseBrace, loopDepth);
+                        catchNodes = parseBlock(s, catchOpenBrace + 1, catchCloseBrace, loopDepth, switchDepth);
                         curr = catchCloseBrace + 1;
                     }
                 }
@@ -459,7 +459,7 @@ public final class TemplateParser {
                 if (finallyOpenBrace != -1 && finallyOpenBrace < limit) {
                     int finallyCloseBrace = findMatchingBrace(s, finallyOpenBrace);
                     if (finallyCloseBrace != -1 && finallyCloseBrace <= limit) {
-                        finallyNodes = parseBlock(s, finallyOpenBrace + 1, finallyCloseBrace, loopDepth);
+                        finallyNodes = parseBlock(s, finallyOpenBrace + 1, finallyCloseBrace, loopDepth, switchDepth);
                         curr = finallyCloseBrace + 1;
                     }
                 }
@@ -472,7 +472,7 @@ public final class TemplateParser {
         return curr;
     }
 
-    private static int parseSwitchDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth) {
+    private static int parseSwitchDirective(String s, int pos, int limit, List<TemplateNode> nodes, int loopDepth, int switchDepth) {
         int openParen = s.indexOf('(', pos);
         int closeParen = findMatchingParen(s, openParen);
         if (openParen == -1 || closeParen == -1 || closeParen >= limit) {
@@ -532,7 +532,7 @@ public final class TemplateParser {
                     if (nextChar != -1 && switchBody.charAt(nextChar) == '{') {
                         int cCloseBrace = findMatchingBrace(switchBody, nextChar);
                         if (cCloseBrace != -1) {
-                            cases.put(caseVal, parseBlock(switchBody, nextChar + 1, cCloseBrace, loopDepth));
+                            cases.put(caseVal, parseBlock(switchBody, nextChar + 1, cCloseBrace, loopDepth, switchDepth + 1));
                             i = cCloseBrace + 1;
                             continue;
                         }
@@ -540,7 +540,7 @@ public final class TemplateParser {
                         int startBlock = nextChar + 1;
                         int nextCase = findNextCaseOrDefaultOrEnd(switchBody, startBlock);
                         int endBlock = (nextCase != -1) ? nextCase : len;
-                        cases.put(caseVal, parseBlock(switchBody, startBlock, endBlock, loopDepth));
+                        cases.put(caseVal, parseBlock(switchBody, startBlock, endBlock, loopDepth, switchDepth + 1));
                         i = endBlock;
                         continue;
                     }
@@ -551,7 +551,7 @@ public final class TemplateParser {
                 if (nextChar != -1 && switchBody.charAt(nextChar) == '{') {
                     int dCloseBrace = findMatchingBrace(switchBody, nextChar);
                     if (dCloseBrace != -1) {
-                        defaultBranch = parseBlock(switchBody, nextChar + 1, dCloseBrace, loopDepth);
+                        defaultBranch = parseBlock(switchBody, nextChar + 1, dCloseBrace, loopDepth, switchDepth + 1);
                         i = dCloseBrace + 1;
                         continue;
                     }
@@ -559,7 +559,7 @@ public final class TemplateParser {
                     int startBlock = nextChar + 1;
                     int nextCase = findNextCaseOrDefaultOrEnd(switchBody, startBlock);
                     int endBlock = (nextCase != -1) ? nextCase : len;
-                    defaultBranch = parseBlock(switchBody, startBlock, endBlock, loopDepth);
+                    defaultBranch = parseBlock(switchBody, startBlock, endBlock, loopDepth, switchDepth + 1);
                     i = endBlock;
                     continue;
                 }

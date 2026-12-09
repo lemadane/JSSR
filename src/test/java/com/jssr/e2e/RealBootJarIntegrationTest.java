@@ -32,6 +32,7 @@ public class RealBootJarIntegrationTest {
                 jarFile.getAbsolutePath()
         );
         pb.redirectErrorStream(true);
+        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         bootProcess = pb.start();
 
         HttpClient client = HttpClient.newBuilder()
@@ -63,7 +64,8 @@ public class RealBootJarIntegrationTest {
     @DisplayName("Verify bytecode compilation under genuine java -jar Spring Boot fat JAR executable environment")
     void testExecutableJarPrecompilation() throws Exception {
         HttpClient client = HttpClient.newHttpClient();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(APP_URL)).GET().build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(APP_URL))
+                .timeout(Duration.ofSeconds(20)).GET().build();
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
         assertEquals(200, response.statusCode());

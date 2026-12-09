@@ -9,6 +9,7 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /**
  * AST-driven Java source code generator for JSSR precompiled JVM bytecode templates.
@@ -17,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class JavaCodeGenerator {
     private static final AtomicInteger COUNTER = new AtomicInteger();
+    private static final Pattern CUSTOM_TAG = Pattern.compile("<[A-Z][A-Za-z0-9]*(?=[\\s/>])");
 
     /**
      * Generate a unique class name for a compiled template.
@@ -47,34 +49,47 @@ public final class JavaCodeGenerator {
         sb.append("    @Override\n");
         sb.append("    public void render(JssrComponent component, Map<String, Object> localScope, StringBuilder sb) {\n");
         sb.append("        if (component == null) return;\n");
+        sb.append("        String rawHtml = component.render();\n");
+        sb.append("        if (rawHtml == null || rawHtml.isBlank()) {\n");
+        sb.append("            if (rawHtml != null) sb.append(rawHtml);\n");
+        sb.append("            return;\n");
+        sb.append("        }\n");
+        sb.append("        StringBuilder content = new StringBuilder();\n");
+        sb.append("        Map<String, Object> scope = (localScope == null) ? Collections.emptyMap() : localScope;\n");
+        sb.append("        renderContent(component, scope, rawHtml, content);\n");
+        sb.append("        sb.append(JssrComponent.processCustomTags(content.toString()));\n");
+        sb.append("    }\n\n");
+        sb.append("    private void renderContent(JssrComponent component, Map<String, Object> scope, String rawHtml, StringBuilder sb) {\n");
 
-        if (extractedTemplate != null) {
+        // Custom-tag props need the shared interpolator's object bindings and paired-body
+        // handling. Detect syntax rather than registry entries so late registration works.
+        if (extractedTemplate != null && !CUSTOM_TAG.matcher(extractedTemplate).find()) {
+            // Extraction is only a sample: Java code in render() may choose a different
+            // template for each instance. Reuse the AST only for the exact sampled text.
+            sb.append("        if (!\"").append(escapeJavaString(extractedTemplate)).append("\".equals(rawHtml)) {\n");
+            sb.append("            renderDynamic(component, scope, rawHtml, sb);\n");
+            sb.append("            return;\n");
+            sb.append("        }\n");
             boolean canDirectCast = isAccessibleFromGenerated(componentClass);
             if (canDirectCast) {
                 String canonicalName = componentClass.getCanonicalName();
                 sb.append("        ").append(canonicalName).append(" c = (").append(canonicalName).append(") component;\n");
             }
-            sb.append("        Map<String, Object> scope = (localScope == null) ? Collections.emptyMap() : localScope;\n");
-
             Map<String, Class<?>> recordFields = canDirectCast ? getRecordFieldTypes(componentClass) : Collections.emptyMap();
             List<TemplateNode> ast = TemplateParser.parse(extractedTemplate);
 
             AtomicInteger varSeq = new AtomicInteger();
-            generateNodeStatements(ast, componentClass, recordFields, canDirectCast, sb, "scope", "        ", varSeq);
+            generateNodeStatements(ast, componentClass, recordFields, canDirectCast, sb, "scope", "        ", varSeq, null, null);
         } else {
-            // Dynamic fallback for non-extractable template definitions
-            sb.append("        String rawHtml = component.render();\n");
-            sb.append("        if (rawHtml == null || rawHtml.isBlank()) {\n");
-            sb.append("            if (rawHtml != null) sb.append(rawHtml);\n");
-            sb.append("            return;\n");
-            sb.append("        }\n");
-            sb.append("        Map<String, Object> scope = (localScope == null) ? Collections.emptyMap() : localScope;\n");
-            sb.append("        String controlFlowProcessed = JssrComponent.processControlFlow(component, scope, rawHtml);\n");
-            sb.append("        String interpolatedHtml = JssrComponent.interpolateVariables(component, scope, controlFlowProcessed);\n");
-            sb.append("        String finalHtml = JssrComponent.processCustomTags(interpolatedHtml);\n");
-            sb.append("        if (finalHtml != null) sb.append(finalHtml);\n");
+            // Shared template pipeline for custom tags and non-extractable definitions.
+            sb.append("        renderDynamic(component, scope, rawHtml, sb);\n");
         }
 
+        sb.append("    }\n\n");
+        sb.append("    private void renderDynamic(JssrComponent component, Map<String, Object> scope, String rawHtml, StringBuilder sb) {\n");
+        sb.append("        String controlFlowProcessed = JssrComponent.processControlFlow(component, scope, rawHtml);\n");
+        sb.append("        String interpolatedHtml = JssrComponent.interpolateVariables(component, scope, controlFlowProcessed);\n");
+        sb.append("        if (interpolatedHtml != null) sb.append(interpolatedHtml);\n");
         sb.append("    }\n");
         sb.append("}\n");
 
@@ -89,7 +104,9 @@ public final class JavaCodeGenerator {
             StringBuilder sb,
             String currentScopeVar,
             String indent,
-            AtomicInteger varSeq
+            AtomicInteger varSeq,
+            String breakTarget,
+            String continueTarget
     ) {
         for (int idx = 0; idx < nodes.size(); idx++) {
             TemplateNode node = nodes.get(idx);
@@ -102,6 +119,17 @@ public final class JavaCodeGenerator {
             } else if (node instanceof TemplateNode.InterpolationNode interp) {
                 String expr = interp.expression();
                 String activeAttr = interp.activeAttribute() == null ? "" : interp.activeAttribute();
+                boolean mayShadowField = canDirectCast && recordFields.containsKey(expr)
+                        && !interp.inScript() && !interp.inStyle() && !interp.inComment();
+                String outerIndent = indent;
+                if (mayShadowField) {
+                    // A local binding owns both the value and its type, even when its value is null.
+                    sb.append(indent).append("if (").append(currentScopeVar).append(".containsKey(\"")
+                            .append(escapeJavaString(expr)).append("\")) {\n");
+                    generateResolvedInterpolation(interp, sb, currentScopeVar, indent + "    ");
+                    sb.append(indent).append("} else {\n");
+                    indent += "    ";
+                }
 
                 if (interp.inScript()) {
                     sb.append(indent).append("com.jssr.core.compiler.JssrSecurity.rejectScriptInterpolation(\"")
@@ -280,11 +308,11 @@ public final class JavaCodeGenerator {
                         sb.append(indent).append("sb.append(JssrComponent.escapeHtml(c.").append(expr).append("() != null ? String.valueOf(c.").append(expr).append("()) : \"\"));\n");
                     }
                 } else {
-                    sb.append(indent).append("sb.append(JssrComponent.renderInterpolatedExpression(component, ").append(currentScopeVar).append(", \"")
-                            .append(escapeJavaString(expr)).append("\", ")
-                            .append(interp.inTag()).append(", \"")
-                            .append(escapeJavaString(activeAttr)).append("\", (char) ")
-                            .append((int) interp.quoteChar()).append("));\n");
+                    generateResolvedInterpolation(interp, sb, currentScopeVar, indent);
+                }
+                if (mayShadowField) {
+                    indent = outerIndent;
+                    sb.append(indent).append("}\n");
                 }
             } else if (node instanceof TemplateNode.IfNode ifNode) {
                 int id = varSeq.incrementAndGet();
@@ -303,39 +331,41 @@ public final class JavaCodeGenerator {
                 sb.append(indent).append("        ").append(thenScopeVar).append(".putAll(").append(condResVar).append(".bindings());\n");
                 sb.append(indent).append("    }\n");
 
-                generateNodeStatements(ifNode.thenBranch(), componentClass, recordFields, canDirectCast, sb, thenScopeVar, indent + "    ", varSeq);
+                generateNodeStatements(ifNode.thenBranch(), componentClass, recordFields, canDirectCast, sb, thenScopeVar, indent + "    ", varSeq, breakTarget, continueTarget);
 
                 if (!ifNode.elseBranch().isEmpty()) {
                     sb.append(indent).append("} else {\n");
-                    generateNodeStatements(ifNode.elseBranch(), componentClass, recordFields, canDirectCast, sb, currentScopeVar, indent + "    ", varSeq);
+                    generateNodeStatements(ifNode.elseBranch(), componentClass, recordFields, canDirectCast, sb, currentScopeVar, indent + "    ", varSeq, breakTarget, continueTarget);
                 }
                 sb.append(indent).append("}\n");
             } else if (node instanceof TemplateNode.ForNode forNode) {
                 int id = varSeq.incrementAndGet();
                 String item = forNode.item();
                 String collection = forNode.collection();
-                String collCode;
+                String resolvedCollection = "JssrComponent.resolveProperty(component, " + currentScopeVar
+                        + ", \"" + escapeJavaString(collection) + "\").value()";
+                String collCode = resolvedCollection;
                 if (canDirectCast && recordFields.containsKey(collection)) {
-                    collCode = "c." + collection + "()";
-                } else {
-                    collCode = "JssrComponent.resolveProperty(component, " + currentScopeVar + ", \"" + escapeJavaString(collection) + "\").value()";
+                    collCode = currentScopeVar + ".containsKey(\"" + escapeJavaString(collection) + "\") ? "
+                            + resolvedCollection + " : c." + collection + "()";
                 }
 
                 String varList = "list_" + id;
                 String nextScopeVar = "loopScope_" + id;
+                String loopTarget = "forLoop_" + id;
                 sb.append(indent).append("java.util.List<?> ").append(varList).append(" = JssrComponent.toList(").append(collCode).append(");\n");
                 sb.append(indent).append("if (!").append(varList).append(".isEmpty()) {\n");
-                sb.append(indent).append("    for (Object ").append(item).append(" : ").append(varList).append(") {\n");
+                sb.append(indent).append("    ").append(loopTarget).append(": for (Object ").append(item).append(" : ").append(varList).append(") {\n");
                 sb.append(indent).append("        Map<String, Object> ").append(nextScopeVar).append(" = new java.util.HashMap<>(").append(currentScopeVar).append(");\n");
                 sb.append(indent).append("        ").append(nextScopeVar).append(".put(\"").append(item).append("\", ").append(item).append(");\n");
 
-                generateNodeStatements(forNode.body(), componentClass, recordFields, canDirectCast, sb, nextScopeVar, indent + "        ", varSeq);
+                generateNodeStatements(forNode.body(), componentClass, recordFields, canDirectCast, sb, nextScopeVar, indent + "        ", varSeq, loopTarget, loopTarget);
 
                 sb.append(indent).append("    }\n");
 
                 if (!forNode.elseBranch().isEmpty()) {
                     sb.append(indent).append("} else {\n");
-                    generateNodeStatements(forNode.elseBranch(), componentClass, recordFields, canDirectCast, sb, currentScopeVar, indent + "    ", varSeq);
+                    generateNodeStatements(forNode.elseBranch(), componentClass, recordFields, canDirectCast, sb, currentScopeVar, indent + "    ", varSeq, breakTarget, continueTarget);
                 }
                 sb.append(indent).append("}\n");
             } else if (node instanceof TemplateNode.TryNode tryNode) {
@@ -346,7 +376,7 @@ public final class JavaCodeGenerator {
                 sb.append(indent).append("try {\n");
                 sb.append(indent).append("    StringBuilder trySb_").append(id).append(" = new StringBuilder();\n");
                 StringBuilder tryBlockCode = new StringBuilder();
-                generateNodeStatements(tryNode.tryBody(), componentClass, recordFields, canDirectCast, tryBlockCode, currentScopeVar, indent + "    ", varSeq);
+                generateNodeStatements(tryNode.tryBody(), componentClass, recordFields, canDirectCast, tryBlockCode, currentScopeVar, indent + "    ", varSeq, breakTarget, continueTarget);
                 String tryCode = tryBlockCode.toString().replace("sb.append(", "trySb_" + id + ".append(");
                 sb.append(tryCode);
                 sb.append(indent).append("    sb.append(trySb_").append(id).append(");\n");
@@ -361,12 +391,12 @@ public final class JavaCodeGenerator {
                     sb.append(indent).append("    ").append(catchScopeVar).append(".put(\"err\", err_ex_").append(id).append(");\n");
                     sb.append(indent).append("    ").append(catchScopeVar).append(".put(\"err.message\", safeMsg_").append(id).append(");\n");
 
-                    generateNodeStatements(tryNode.catchBody(), componentClass, recordFields, canDirectCast, sb, catchScopeVar, indent + "    ", varSeq);
+                    generateNodeStatements(tryNode.catchBody(), componentClass, recordFields, canDirectCast, sb, catchScopeVar, indent + "    ", varSeq, breakTarget, continueTarget);
                 }
 
                 if (!tryNode.finallyBody().isEmpty()) {
                     sb.append(indent).append("} finally {\n");
-                    generateNodeStatements(tryNode.finallyBody(), componentClass, recordFields, canDirectCast, sb, currentScopeVar, indent + "    ", varSeq);
+                    generateNodeStatements(tryNode.finallyBody(), componentClass, recordFields, canDirectCast, sb, currentScopeVar, indent + "    ", varSeq, breakTarget, continueTarget);
                 }
 
                 sb.append(indent).append("}\n");
@@ -376,10 +406,11 @@ public final class JavaCodeGenerator {
                         .append(escapeJavaString(expr)).append("\");\n");
                 break;
             } else if (node instanceof TemplateNode.ContinueNode) {
-                sb.append(indent).append("continue;\n");
+                // Explicit targets keep switch scaffolding from capturing a loop's continue.
+                sb.append(indent).append("continue ").append(continueTarget).append(";\n");
                 break;
             } else if (node instanceof TemplateNode.BreakNode) {
-                sb.append(indent).append("break;\n");
+                sb.append(indent).append("break ").append(breakTarget).append(";\n");
                 break;
             } else if (node instanceof TemplateNode.ReturnNode) {
                 sb.append(indent).append("return;\n");
@@ -411,19 +442,15 @@ public final class JavaCodeGenerator {
                     sb.append(indent).append("        fallthrough_").append(id).append(" = true;\n");
                     sb.append(indent).append("        matchedAny_").append(id).append(" = true;\n");
 
-                    StringBuilder caseCodeBuf = new StringBuilder();
-                    generateNodeStatements(caseEntry.getValue(), componentClass, recordFields, canDirectCast, caseCodeBuf, currentScopeVar, indent + "        ", varSeq);
-                    String caseCode = caseCodeBuf.toString().replace("break;", "break switchLoop_" + id + ";");
-                    sb.append(caseCode);
+                    generateNodeStatements(caseEntry.getValue(), componentClass, recordFields, canDirectCast,
+                            sb, currentScopeVar, indent + "        ", varSeq, "switchLoop_" + id, continueTarget);
                     sb.append(indent).append("    }\n");
                 }
 
                 if (!switchNode.defaultBranch().isEmpty()) {
                     sb.append(indent).append("    if (fallthrough_").append(id).append(" || !matchedAny_").append(id).append(") {\n");
-                    StringBuilder defaultCodeBuf = new StringBuilder();
-                    generateNodeStatements(switchNode.defaultBranch(), componentClass, recordFields, canDirectCast, defaultCodeBuf, currentScopeVar, indent + "        ", varSeq);
-                    String defaultCode = defaultCodeBuf.toString().replace("break;", "break switchLoop_" + id + ";");
-                    sb.append(defaultCode);
+                    generateNodeStatements(switchNode.defaultBranch(), componentClass, recordFields, canDirectCast,
+                            sb, currentScopeVar, indent + "        ", varSeq, "switchLoop_" + id, continueTarget);
                     sb.append(indent).append("    }\n");
                 }
 
@@ -433,6 +460,15 @@ public final class JavaCodeGenerator {
                         .append(escapeJavaString(child.tagName())).append("\", Collections.emptyMap()));\n");
             }
         }
+    }
+
+    private void generateResolvedInterpolation(TemplateNode.InterpolationNode interp, StringBuilder sb,
+                                               String scopeVar, String indent) {
+        String activeAttr = interp.activeAttribute() == null ? "" : interp.activeAttribute();
+        sb.append(indent).append("sb.append(JssrComponent.renderInterpolatedExpression(component, ")
+                .append(scopeVar).append(", \"").append(escapeJavaString(interp.expression())).append("\", ")
+                .append(interp.inTag()).append(", \"").append(escapeJavaString(activeAttr)).append("\", (char) ")
+                .append((int) interp.quoteChar()).append("));\n");
     }
 
     private boolean isAccessibleFromGenerated(Class<?> clazz) {
@@ -485,7 +521,8 @@ public final class JavaCodeGenerator {
     }
 
     /**
-     * Helper to attempt dummy instantiation of a record component to retrieve sample template.
+     * Helper to attempt dummy instantiation of a component to retrieve a sample template.
+     * The sample must be checked against the actual instance's template before using its compiled AST.
      *
      * @param componentClass Component record class
      * @return Raw template string or null if instantiation fails

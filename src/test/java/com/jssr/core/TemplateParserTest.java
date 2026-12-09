@@ -50,6 +50,19 @@ class TemplateParserTest {
     }
 
     @Test
+    void rejectsBreakOutsideLoopOrSwitchIncludingAfterSwitchEnds() {
+        assertThrows(IllegalArgumentException.class, () -> TemplateParser.parse("@break"));
+        assertThrows(IllegalArgumentException.class,
+                () -> TemplateParser.parse("@switch (role) {@case ('admin') {@break}}@break"));
+    }
+
+    @Test
+    void rejectsContinueInsideSwitchWithoutAnEnclosingLoop() {
+        assertThrows(IllegalArgumentException.class,
+                () -> TemplateParser.parse("@switch (role) {@case ('admin') {@continue}}"));
+    }
+
+    @Test
     @DisplayName("Verify parsing @for directive AST structure")
     void testParseForDirective() {
         String tpl = "@for (user : users) { <li>${user.name}</li> }";

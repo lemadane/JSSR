@@ -103,7 +103,8 @@ public interface JssrComponent {
 
     static String render(JssrComponent component, Map<String, Object> localScope, String explicitRawHtml) {
         if (component == null) return "";
-        if (com.jssr.core.compiler.JssrPrecompiler.isGlobalPrecompilationEnabled()) {
+        // The class-level compiled template represents component.render(), not an explicit override.
+        if (explicitRawHtml == null && com.jssr.core.compiler.JssrPrecompiler.isGlobalPrecompilationEnabled()) {
             return renderPrecompiled(component, localScope);
         }
 
@@ -161,11 +162,19 @@ public interface JssrComponent {
                     + MAX_RENDER_DEPTH + ") for component: " + component.getClass().getSimpleName());
         }
 
+        if (depth == 0) {
+            ATTRIBUTE_OBJECT_BINDINGS.set(new HashMap<>());
+            ATTRIBUTE_OBJECT_BINDING_SEQ.set(0);
+        }
         RENDER_DEPTH.set(depth + 1);
         try {
             return com.jssr.core.compiler.JssrPrecompiler.renderPrecompiled(component, localScope);
         } finally {
             RENDER_DEPTH.set(depth);
+            if (depth == 0) {
+                ATTRIBUTE_OBJECT_BINDINGS.remove();
+                ATTRIBUTE_OBJECT_BINDING_SEQ.remove();
+            }
         }
     }
 
