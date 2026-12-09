@@ -542,6 +542,34 @@ dependencies {
 </dependency>
 ```
 
+### JitPack
+
+Add `maven { url 'https://jitpack.io' }` to your Gradle repositories and use:
+
+```groovy
+implementation 'com.github.lemadane:JSSR:v1.3.0'
+```
+
+### GitHub Packages
+
+The package uses the same coordinates as Maven Central:
+`io.github.lemadane:jssr:1.3.0`. Add the authenticated repository:
+
+```groovy
+repositories {
+    maven {
+        url = uri('https://maven.pkg.github.com/lemadane/JSSR')
+        credentials {
+            username = System.getenv('GITHUB_ACTOR')
+            password = System.getenv('GITHUB_TOKEN')
+        }
+    }
+}
+```
+
+For local downloads, use a GitHub personal access token (classic) with
+`read:packages`. Release tags publish through the repository's Actions token.
+
 ### Publishing Releases
 
 Local publishing uses `mavenCentralUsername` and `mavenCentralPassword` from
@@ -553,7 +581,8 @@ Local publishing uses `mavenCentralUsername` and `mavenCentralPassword` from
 ./gradlew -PcentralRelease publishAndReleaseToMavenCentral -Pversion=1.3.0
 ```
 
-The GitHub tag workflow also publishes releases. Configure repository secrets
+The GitHub tag workflow publishes to GitHub Packages, requests a JitPack build,
+and publishes to Maven Central if the version is not already there. Configure repository secrets
 `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `MAVEN_SIGNING_KEY`, and
 `MAVEN_SIGNING_PASSWORD` before pushing a new `v*` tag. Central release versions
 are immutable; do not publish the same version both locally and through CI.

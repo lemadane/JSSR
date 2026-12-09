@@ -85,6 +85,16 @@ publishing {
             }
         }
     }
+    repositories {
+        maven {
+            name = 'GitHubPackages'
+            url = uri('https://maven.pkg.github.com/lemadane/JSSR')
+            credentials {
+                username = providers.environmentVariable('GITHUB_ACTOR').orNull
+                password = providers.environmentVariable('GITHUB_TOKEN').orNull
+            }
+        }
+    }
 }
 
 // Match JaX: local releases use user Gradle credentials and the GPG agent;
